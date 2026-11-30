@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import getpass
 import json
 import os
@@ -17,7 +18,7 @@ from langgraph.types import Command
 
 from core_setup.bootstrap import bootstrap_database
 from core_setup.checkpointer import get_checkpointer
-from core_setup.llm import health_check
+from core_setup.llm import health_check, load_config
 from core_setup.tools import load_tools
 from core_setup.mcp_client import initialize_browser_mcp, shutdown_browser_mcp
 from nodes.builder import build_graph
@@ -212,6 +213,88 @@ async def authenticate(req: AuthRequest):
         return {"authenticated": True, "token": AGENT_PASSWORD}
 
     raise HTTPException(status_code=401, detail="Wrong password")
+
+
+# ==========================================================
+# Endpoints — Voice / Speech-to-Text (M7)
+# ==========================================================
+
+MAX_AUDIO_UPLOAD_BYTES = 512 * 1024  # 512 KB (~16 s @ 16 kHz mono PCM16 WAV)
+
+
+@app.post("/api/audio/transcribe", dependencies=[Depends(verify_auth)])
+async def transcribe_audio(request: Request):
+    """
+    Transcribe raw 16 kHz mono PCM16 WAV audio uploaded by the handheld.
+    Uses server-side .env credentials (never embedded in ESP32 firmware).
+    Supports OpenRouter multimodal audio (default, using OPENROUTER_API_KEY)
+    or OpenAI Whisper (when OPENAI_API_KEY is set).
+    """
+    audio_bytes = await request.body()
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Empty audio body")
+    if len(audio_bytes) > MAX_AUDIO_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Audio exceeds 512 KB limit")
+    if len(audio_bytes) < 44 or audio_bytes[:4] != b"RIFF":
+        raise HTTPException(status_code=400, detail="Expected RIFF/WAVE PCM16 body")
+
+    try:
+        from openai import AsyncOpenAI
+
+        openai_key = os.getenv("OPENAI_API_KEY", "").strip()
+        openrouter_key = os.getenv("OPENROUTER_API_KEY", "").strip()
+        provider = os.getenv("STT_PROVIDER", "").strip().lower()
+
+        if openai_key and provider != "openrouter":
+            client = AsyncOpenAI(api_key=openai_key)
+            stt_model = os.getenv("STT_MODEL", "whisper-1")
+            result = await client.audio.transcriptions.create(
+                model=stt_model,
+                file=("audio.wav", audio_bytes, "audio/wav"),
+            )
+            return {"text": result.text.strip()}
+
+        if not openrouter_key:
+            raise RuntimeError("Neither OPENROUTER_API_KEY nor OPENAI_API_KEY is set")
+
+        stt_model = os.getenv("STT_MODEL") or load_config()["llm"]["model"]
+        b64_audio = base64.b64encode(audio_bytes).decode("ascii")
+        client = AsyncOpenAI(
+            api_key=openrouter_key,
+            base_url="https://openrouter.ai/api/v1",
+        )
+        resp = await client.chat.completions.create(
+            model=stt_model,
+            temperature=0.0,
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": (
+                                "Transcribe the spoken speech in this audio verbatim. "
+                                "Output ONLY the exact transcribed text with no commentary, "
+                                "markdown, or surrounding quotes. If there is no intelligible "
+                                "speech (only silence or background noise), output an empty string."
+                            ),
+                        },
+                        {
+                            "type": "input_audio",
+                            "input_audio": {
+                                "data": b64_audio,
+                                "format": "wav",
+                            },
+                        },
+                    ],
+                }
+            ],
+        )
+        text = (resp.choices[0].message.content or "").strip()
+        return {"text": text}
+    except Exception as e:
+        print(f"[STT Error]: {e}", file=sys.stderr)
+        raise HTTPException(status_code=500, detail=f"Transcription failed: {e}")
 
 
 # ==========================================================

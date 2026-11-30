@@ -1,0 +1,18 @@
+menu "Vortex One Network & Backend"
+    config VORTEX_WIFI_SSID
+        string "Wi-Fi SSID (2.4 GHz)"
+        default "motorola edge 50 fusion"
+
+    config VORTEX_WIFI_PASS
+        string "Wi-Fi Password"
+        default "Pavan@369"
+
+    config VORTEX_BACKEND_URL
+        string "Agent Vortex Backend URL"
+        default "http://10.144.202.250:8000"
+
+    config VORTEX_BACKEND_PASSWORD
+        string "Agent Vortex Backend Password"
+        default ""
+endmenu
+

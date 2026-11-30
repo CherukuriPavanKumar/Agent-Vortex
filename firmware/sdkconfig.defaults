@@ -4,9 +4,11 @@
 # Only override settings that differ from the ESP32-S3-DevKitC-1 defaults.
 # =============================================================================
 
-# ── Flash ─────────────────────────────────────────────────────────────────────
+# ── Flash & Partitions ────────────────────────────────────────────────────────
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
 
 # ── Logging ───────────────────────────────────────────────────────────────────
 # Default log level: INFO. ESP_LOGD/ESP_LOGV are compiled out in release builds.
@@ -64,3 +66,9 @@ CONFIG_LV_FONT_MONTSERRAT_24=y
 # process_coordinates hook can inspect raw coordinates and apply 3-point
 # affine calibration (scaling, offset, axis swap/mirror) before LVGL sees them.
 # CONFIG_XPT2046_CONVERT_ADC_TO_COORDS is not set
+
+# ── Vortex One Network & Backend (M7) ─────────────────────────────────────────
+CONFIG_VORTEX_WIFI_SSID="motorola edge 50 fusion"
+CONFIG_VORTEX_WIFI_PASS="Pavan@369"
+CONFIG_VORTEX_BACKEND_URL="http://10.144.202.250:8000"
+CONFIG_VORTEX_BACKEND_PASSWORD="vortex2026"

@@ -11,6 +11,9 @@ sdkconfig.*
 build/
 managed_components/
 
+# Host diagnostic captures
+tools/*.wav
+
 # macOS
 .DS_Store
 
