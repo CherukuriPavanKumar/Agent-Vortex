@@ -26,7 +26,7 @@ RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
 
 # Install Playwright dependencies and browsers
 # This ensures that when the Agent runs `npx @playwright/mcp`, the system dependencies are present.
-RUN npx -y playwright install --with-deps chrome
+RUN npx -y playwright install --with-deps chromium
 
 # Install uv (Python package manager)
 RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh
