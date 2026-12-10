@@ -31,19 +31,20 @@
 #define VORTEX_TOUCH_PIN_MISO    21   /* T_DO  */
 #define VORTEX_TOUCH_PIN_IRQ     (-1) /* T_IRQ not wired — polling via LVGL port */
 
-/* ── Physical Push Buttons (Planned M5) — Active-low, internal pull-up ────── */
+/* ── Physical Push Buttons (M5) — Active-low, internal pull-up ────────────── */
 /*
- * Momentary NO buttons connected between GPIO and GND.
- * BOARD-REVISION NOTE on VORTEX_BTN_ACTION_PIN (GPIO 38):
+ * Momentary NO buttons connected between GPIO and GND (left to right):
+ *   Left   : VORTEX_BTN_TALK_PIN   (GPIO 1)
+ *   Middle : VORTEX_BTN_ACTION_PIN (GPIO 2)
+ *   Right  : VORTEX_BTN_CANCEL_PIN (GPIO 38)
+ *
+ * BOARD-REVISION NOTE on GPIO 38:
  *   GPIO 38 is exposed and silicon-safe, and free on generic N16R8 boards that
- *   assign the onboard RGB LED to GPIO 48. However, official Espressif
- *   ESP32-S3-DevKitC-1 v1.1 routes the onboard WS2812 RGB LED to GPIO 38.
- *   Verify the board's silkscreen / RGB solder jumper before wiring BTN_ACTION;
- *   spare alternatives with zero RGB ambiguity are GPIO 14, GPIO 16, or GPIO 47.
+ *   assign the onboard RGB LED to GPIO 48. Verified idle pull-up HIGH on unit.
  */
 #define VORTEX_BTN_TALK_PIN      1
-#define VORTEX_BTN_CANCEL_PIN    2
-#define VORTEX_BTN_ACTION_PIN    38
+#define VORTEX_BTN_ACTION_PIN    2
+#define VORTEX_BTN_CANCEL_PIN    38
 
 /* ── INMP441 I2S Microphone (Planned M6, I2S0 RX, 16 kHz, Left Channel) ───── */
 #define VORTEX_I2S_PORT          0

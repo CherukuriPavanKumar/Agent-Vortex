@@ -18,7 +18,7 @@ from langgraph.types import Command
 
 from core_setup.bootstrap import bootstrap_database
 from core_setup.checkpointer import get_checkpointer
-from core_setup.llm import health_check, load_config
+from core_setup.llm import health_check
 from core_setup.tools import load_tools
 from core_setup.mcp_client import initialize_browser_mcp, shutdown_browser_mcp
 from nodes.builder import build_graph
@@ -227,8 +227,9 @@ async def transcribe_audio(request: Request):
     """
     Transcribe raw 16 kHz mono PCM16 WAV audio uploaded by the handheld.
     Uses server-side .env credentials (never embedded in ESP32 firmware).
-    Supports OpenRouter multimodal audio (default, using OPENROUTER_API_KEY)
-    or OpenAI Whisper (when OPENAI_API_KEY is set).
+    Defaults to OpenRouter's /audio/transcriptions endpoint using
+    openai/whisper-large-v3-turbo (with fallback to multimodal chat input_audio
+    when STT_MODEL is a multimodal LLM, or direct OpenAI when OPENAI_API_KEY is set).
     """
     audio_bytes = await request.body()
     if not audio_bytes:
@@ -257,12 +258,20 @@ async def transcribe_audio(request: Request):
         if not openrouter_key:
             raise RuntimeError("Neither OPENROUTER_API_KEY nor OPENAI_API_KEY is set")
 
-        stt_model = os.getenv("STT_MODEL") or load_config()["llm"]["model"]
-        b64_audio = base64.b64encode(audio_bytes).decode("ascii")
+        stt_model = os.getenv("STT_MODEL") or "openai/whisper-large-v3-turbo"
         client = AsyncOpenAI(
             api_key=openrouter_key,
             base_url="https://openrouter.ai/api/v1",
         )
+
+        if "whisper" in stt_model.lower():
+            result = await client.audio.transcriptions.create(
+                model=stt_model,
+                file=("audio.wav", audio_bytes, "audio/wav"),
+            )
+            return {"text": (result.text or "").strip()}
+
+        b64_audio = base64.b64encode(audio_bytes).decode("ascii")
         resp = await client.chat.completions.create(
             model=stt_model,
             temperature=0.0,

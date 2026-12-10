@@ -4,8 +4,8 @@
  *
  * Modular, LVGL-independent GPIO input driver for the three control buttons:
  *   - BTN_TALK   (VORTEX_BTN_TALK_PIN   = GPIO 1)  : Push-to-talk
- *   - BTN_CANCEL (VORTEX_BTN_CANCEL_PIN = GPIO 2)  : Priority cancel/interrupt
- *   - BTN_ACTION (VORTEX_BTN_ACTION_PIN = GPIO 38) : Scoped HITL confirmation
+ *   - BTN_ACTION (VORTEX_BTN_ACTION_PIN = GPIO 2)  : Scoped HITL confirmation / Scroll
+ *   - BTN_CANCEL (VORTEX_BTN_CANCEL_PIN = GPIO 38) : Priority cancel/interrupt / New Chat
  *
  * Electrical configuration:
  *   - Normally-open momentary switches wired GPIO <-> GND

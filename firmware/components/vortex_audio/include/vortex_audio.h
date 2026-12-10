@@ -74,6 +74,12 @@ esp_err_t vortex_audio_cancel_recording(void);
 /** @brief Returns true while capture task is actively recording audio. */
 bool vortex_audio_is_recording(void);
 
+/**
+ * @brief Return smoothed instantaneous DC-removed mic level (0..1000) and
+ *        optional captured duration in ms while recording is active.
+ */
+uint16_t vortex_audio_get_live_level(uint32_t *out_elapsed_ms);
+
 /** @brief Copy statistics for the most recent completed recording. */
 esp_err_t vortex_audio_get_stats(vortex_audio_stats_t *stats);
 

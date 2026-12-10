@@ -7,6 +7,6 @@
 # =============================================================================
 
 idf_component_register(
-    SRCS "main.c"
+    SRCS "main.c" "vortex_ui.c"
     INCLUDE_DIRS "." "../include"
 )

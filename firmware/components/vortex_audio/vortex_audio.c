@@ -45,6 +45,7 @@ static struct {
     size_t               pcm_len_samples;
     uint32_t             target_samples;
     volatile rec_state_t state;
+    volatile uint16_t    live_level;
     TaskHandle_t         capture_task;
     SemaphoreHandle_t    lock;
     vortex_audio_stats_t stats;
@@ -171,6 +172,8 @@ static void audio_capture_task(void *arg)
     uint64_t right_sq_sum = 0;
     uint32_t right_cnt = 0;
     uint8_t  preview_idx = 0;
+    int32_t  dc_ema = 0;
+    s_ctx.live_level = 0;
 
     /*
      * Capture loop:
@@ -191,6 +194,7 @@ static void audio_capture_task(void *arg)
         }
 
         size_t frames = bytes_read / (2u * sizeof(uint32_t));
+        uint32_t chunk_ac_peak = 0;
         for (size_t f = 0; f < frames; f++) {
             if (s_ctx.pcm_len_samples >= s_ctx.target_samples) {
                 break;
@@ -211,13 +215,29 @@ static void audio_capture_task(void *arg)
             int16_t s16_left = (int16_t)(s24_left >> 8);
             s_ctx.pcm_buf[s_ctx.pcm_len_samples++] = s16_left;
 
+            /* Track DC-removed AC envelope for UI waveform animation */
+            int32_t dc = dc_ema >> 8;
+            dc_ema += (int32_t)s16_left - dc;
+            int32_t ac = (int32_t)s16_left - dc;
+            uint32_t aac = (uint32_t)((ac < 0) ? -ac : ac);
+            if (aac > chunk_ac_peak) {
+                chunk_ac_peak = aac;
+            }
+
             /* Track Right channel RMS separately to confirm L/R=GND channel isolation */
             int16_t s16_right = (int16_t)(((int32_t)raw_r) >> 16);
             int64_t rr = (int64_t)s16_right;
             right_sq_sum += (uint64_t)(rr * rr);
             right_cnt++;
         }
+
+        uint32_t scaled = (chunk_ac_peak * 1000u) / 9000u;
+        if (scaled > 1000u) scaled = 1000u;
+        uint16_t decayed = (uint16_t)((s_ctx.live_level * 7u) / 10u);
+        s_ctx.live_level = (scaled > decayed) ? (uint16_t)scaled : decayed;
     }
+
+    s_ctx.live_level = 0;
 
     i2s_channel_disable(s_ctx.rx_chan);
     free(dma_chunk);
@@ -505,5 +525,14 @@ esp_err_t vortex_audio_export_wav_serial(void)
     printf("\n<<<VORTEX_WAV_END crc32=%08" PRIX32 ">>>\n", wav_crc);
     fflush(stdout);
     return ESP_OK;
+}
+
+uint16_t vortex_audio_get_live_level(uint32_t *out_elapsed_ms)
+{
+    if (out_elapsed_ms) {
+        *out_elapsed_ms = (uint32_t)((s_ctx.pcm_len_samples * 1000u) /
+                                     VORTEX_AUDIO_SAMPLE_RATE_HZ);
+    }
+    return (s_ctx.state == REC_RUNNING) ? s_ctx.live_level : 0u;
 }
 

@@ -35,6 +35,7 @@ static const char *TAG = "VORTEX_NET";
 static EventGroupHandle_t s_wifi_events = NULL;
 static int                s_retry_cnt   = 0;
 static bool               s_connected   = false;
+static bool               s_wifi_inited = false;
 static char               s_token[128]  = { 0 };
 static volatile bool      s_cancel_req  = false;
 
@@ -89,34 +90,45 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
 
 esp_err_t vortex_net_init_wifi(void)
 {
-    s_wifi_events = xEventGroupCreate();
-    ESP_RETURN_ON_FALSE(s_wifi_events != NULL, ESP_ERR_NO_MEM, TAG, "EventGroup alloc failed");
+    if (s_connected) {
+        return ESP_OK;
+    }
 
-    ESP_RETURN_ON_ERROR(esp_netif_init(), TAG, "netif init");
-    ESP_RETURN_ON_ERROR(esp_event_loop_create_default(), TAG, "event loop");
-    esp_netif_create_default_wifi_sta();
+    if (!s_wifi_inited) {
+        s_wifi_events = xEventGroupCreate();
+        ESP_RETURN_ON_FALSE(s_wifi_events != NULL, ESP_ERR_NO_MEM, TAG, "EventGroup alloc failed");
 
-    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
-    ESP_RETURN_ON_ERROR(esp_wifi_init(&cfg), TAG, "esp_wifi_init");
+        ESP_RETURN_ON_ERROR(esp_netif_init(), TAG, "netif init");
+        ESP_RETURN_ON_ERROR(esp_event_loop_create_default(), TAG, "event loop");
+        esp_netif_create_default_wifi_sta();
 
-    ESP_RETURN_ON_ERROR(esp_event_handler_instance_register(
-        WIFI_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL, NULL), TAG, "reg wifi");
-    ESP_RETURN_ON_ERROR(esp_event_handler_instance_register(
-        IP_EVENT, IP_EVENT_STA_GOT_IP, &wifi_event_handler, NULL, NULL), TAG, "reg ip");
+        wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+        ESP_RETURN_ON_ERROR(esp_wifi_init(&cfg), TAG, "esp_wifi_init");
 
-    wifi_config_t wifi_cfg = { 0 };
-    strncpy((char *)wifi_cfg.sta.ssid, CONFIG_VORTEX_WIFI_SSID, sizeof(wifi_cfg.sta.ssid) - 1);
-    strncpy((char *)wifi_cfg.sta.password, CONFIG_VORTEX_WIFI_PASS, sizeof(wifi_cfg.sta.password) - 1);
-    wifi_cfg.sta.threshold.authmode = WIFI_AUTH_WPA2_PSK;
+        ESP_RETURN_ON_ERROR(esp_event_handler_instance_register(
+            WIFI_EVENT, ESP_EVENT_ANY_ID, &wifi_event_handler, NULL, NULL), TAG, "reg wifi");
+        ESP_RETURN_ON_ERROR(esp_event_handler_instance_register(
+            IP_EVENT, IP_EVENT_STA_GOT_IP, &wifi_event_handler, NULL, NULL), TAG, "reg ip");
 
-    ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "set_mode");
-    ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA, &wifi_cfg), TAG, "set_config");
-    ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "wifi_start");
+        wifi_config_t wifi_cfg = { 0 };
+        strncpy((char *)wifi_cfg.sta.ssid, CONFIG_VORTEX_WIFI_SSID, sizeof(wifi_cfg.sta.ssid) - 1);
+        strncpy((char *)wifi_cfg.sta.password, CONFIG_VORTEX_WIFI_PASS, sizeof(wifi_cfg.sta.password) - 1);
+        wifi_cfg.sta.threshold.authmode = WIFI_AUTH_WPA2_PSK;
+
+        ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "set_mode");
+        ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA, &wifi_cfg), TAG, "set_config");
+        ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "wifi_start");
+        s_wifi_inited = true;
+    } else {
+        s_retry_cnt = 0;
+        xEventGroupClearBits(s_wifi_events, WIFI_CONNECTED_BIT | WIFI_FAIL_BIT);
+        ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_connect());
+    }
 
     ESP_LOGI(TAG, "Connecting to Wi-Fi SSID: %s ...", CONFIG_VORTEX_WIFI_SSID);
     EventBits_t bits = xEventGroupWaitBits(
         s_wifi_events, WIFI_CONNECTED_BIT | WIFI_FAIL_BIT,
-        pdFALSE, pdFALSE, pdMS_TO_TICKS(15000));
+        pdFALSE, pdFALSE, pdMS_TO_TICKS(25000));
 
     if (bits & WIFI_CONNECTED_BIT) {
         return ESP_OK;
