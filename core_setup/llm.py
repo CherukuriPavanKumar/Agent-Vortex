@@ -28,10 +28,8 @@ def get_llm() -> ChatOpenAI:
 
     return ChatOpenAI(
         model=config["model"],
-        api_key=os.environ[
-            "OPENROUTER_API_KEY"
-        ],
-        base_url="https://openrouter.ai/api/v1",
+        api_key=os.getenv("OPENAI_API_KEY") or os.getenv("OPENROUTER_API_KEY") or "ollama",
+        base_url=os.getenv("LLM_BASE_URL", "http://localhost:11434/v1"),
         temperature=config["temperature"],
         timeout=config["timeout"],
     )
@@ -43,7 +41,7 @@ async def invoke(
 ):
     llm = get_llm()
 
-    if tools:
+    if tools and "0.5b" not in load_config()["llm"]["model"].lower():
         llm = llm.bind_tools(tools)
 
     return await llm.ainvoke(messages)

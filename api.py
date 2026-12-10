@@ -238,12 +238,29 @@ async def transcribe_audio(request: Request):
     if len(audio_bytes) < 44 or audio_bytes[:4] != b"RIFF":
         raise HTTPException(status_code=400, detail="Expected RIFF/WAVE PCM16 body")
 
+    with open("/app/last_recording.wav", "wb") as f:
+        f.write(audio_bytes)
+
     try:
+        provider = os.getenv("STT_PROVIDER", "local").strip().lower()
+
+        if provider == "local":
+            import tempfile
+            from faster_whisper import WhisperModel
+
+            stt_model = os.getenv("STT_MODEL", "base")
+            model = WhisperModel(stt_model, device="cpu", compute_type="int8")
+            with tempfile.NamedTemporaryFile(suffix=".wav", delete=True) as tmp:
+                tmp.write(audio_bytes)
+                tmp.flush()
+                segments, _ = model.transcribe(tmp.name, beam_size=1)
+                text = " ".join(seg.text.strip() for seg in segments).strip()
+            return {"text": text}
+
         from openai import AsyncOpenAI
 
         openai_key = os.getenv("OPENAI_API_KEY", "").strip()
         openrouter_key = os.getenv("OPENROUTER_API_KEY", "").strip()
-        provider = os.getenv("STT_PROVIDER", "").strip().lower()
 
         if openai_key and provider != "openrouter":
             client = AsyncOpenAI(api_key=openai_key)
@@ -381,6 +398,16 @@ async def chat_stream(conversation_id: str, req: ChatRequest):
         accumulated = ""
 
         try:
+            if "0.5b" in load_config()["llm"]["model"].lower():
+                from core_setup.llm import get_llm
+                async for chunk in get_llm().astream([HumanMessage(content=req.message)]):
+                    token = getattr(chunk, "content", "")
+                    if isinstance(token, str) and token:
+                        accumulated += token
+                        yield _sse_event({"type": "token", "content": token})
+                yield _sse_event({"type": "done", "content": accumulated})
+                return
+
             async for event in graph.astream_events(
                 {"messages": [HumanMessage(content=req.message)]},
                 config=config,
