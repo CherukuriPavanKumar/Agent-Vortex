@@ -169,11 +169,12 @@ class AuthRequest(BaseModel):
 
 def _build_config(conversation_id: str) -> dict:
     return {
+        "recursion_limit": 50,
         "configurable": {
             "thread_id": conversation_id,
             "user_id": getpass.getuser(),
             "tools": app_state.get("tools"),
-        }
+        },
     }
 
 

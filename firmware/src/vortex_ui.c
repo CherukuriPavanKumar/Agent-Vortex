@@ -4,7 +4,7 @@
  *
  * Aesthetics: "Obsidian & Ember"
  *   - 320x240 landscape (rotated 90 deg CCW from 180 deg portrait)
- *   - Minimalist ~2.4 s geometric boot animation
+ *   - VORTEX GENESIS 4 s cinematic boot animation via vortex_core component
  *   - Live INMP441 14-bar equalizer & elapsed timer during voice capture
  *   - Side-by-side dual counter-rotating orbital loader during STT/LLM/Tool run
  *   - Rich Markdown renderer (headings, bright highlights, inline code, bullets)
@@ -18,14 +18,13 @@
 #include <ctype.h>
 #include <inttypes.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 #include "esp_heap_caps.h"
 #include "esp_lvgl_port.h"
-#include "esp_timer.h"
 #include "lvgl.h"
 #include "vortex_audio.h"
+#include "vortex_core.h"
 
 /* ── Geometry (320x240 landscape) ────────────────────────────────────────── */
 #define UI_W              320
@@ -88,15 +87,6 @@ static lv_obj_t *s_dock_btn[VORTEX_BTN_COUNT] = { NULL };
 static lv_obj_t *s_dock_lbl[VORTEX_BTN_COUNT] = { NULL };
 static bool      s_btn_pressed[VORTEX_BTN_COUNT] = { false };
 
-static lv_obj_t *s_splash_layer  = NULL;
-static lv_obj_t *s_splash_arc1   = NULL;
-static lv_obj_t *s_splash_arc2   = NULL;
-static lv_obj_t *s_splash_dot    = NULL;
-static lv_obj_t *s_splash_title  = NULL;
-static lv_obj_t *s_splash_line   = NULL;
-static lv_obj_t *s_splash_sub    = NULL;
-static lv_obj_t *s_splash_bar    = NULL;
-
 static lv_timer_t *s_anim_timer  = NULL;
 
 /* Scratch formatting buffers in PSRAM */
@@ -108,8 +98,6 @@ static vortex_ui_stage_t s_stage          = VORTEX_UI_STAGE_OFFLINE;
 static bool              s_overflows      = false;
 static lv_coord_t        s_scroll_target  = 0;
 static int16_t           s_anim_tick      = 0;
-static int64_t           s_boot_start_us  = 0;
-static bool              s_splash_fading  = false;
 static uint8_t           s_wave_smooth[WAVE_BAR_COUNT] = { 0 };
 
 static void update_dock_keys(void);
@@ -440,45 +428,20 @@ static const char *stage_icon_glyph(vortex_ui_stage_t st)
     return LV_SYMBOL_BULLET;
 }
 
-static void splash_anim_opa_cb(void *obj, int32_t v)
+static vortex_core_state_t map_stage_to_core_state(vortex_ui_stage_t st)
 {
-    lv_obj_set_style_opa((lv_obj_t *)obj, (lv_opa_t)v, 0);
-}
-
-static void splash_anim_y_cb(void *obj, int32_t v)
-{
-    lv_obj_set_y((lv_obj_t *)obj, (lv_coord_t)v);
-}
-
-static void splash_anim_w_cb(void *obj, int32_t v)
-{
-    lv_obj_set_width((lv_obj_t *)obj, (lv_coord_t)v);
-    lv_obj_set_x((lv_obj_t *)obj, (UI_W - (lv_coord_t)v) / 2);
-}
-
-static void splash_anim_arc_end_cb(void *obj, int32_t v)
-{
-    lv_arc_set_end_angle((lv_obj_t *)obj, (uint16_t)v);
-}
-
-static void splash_anim_bar_cb(void *obj, int32_t v)
-{
-    lv_bar_set_value((lv_obj_t *)obj, v, LV_ANIM_OFF);
-}
-
-static void splash_anim_ready_cb(lv_anim_t *a)
-{
-    (void)a;
-    if (s_splash_layer) {
-        lv_obj_del(s_splash_layer);
-        s_splash_layer = NULL;
-        s_splash_arc1  = NULL;
-        s_splash_arc2  = NULL;
-        s_splash_dot   = NULL;
-        s_splash_title = NULL;
-        s_splash_line  = NULL;
-        s_splash_sub   = NULL;
-        s_splash_bar   = NULL;
+    switch (st) {
+    case VORTEX_UI_STAGE_LISTENING:    return VORTEX_CORE_STATE_LISTENING;
+    case VORTEX_UI_STAGE_TRANSCRIBING:
+    case VORTEX_UI_STAGE_THINKING:     return VORTEX_CORE_STATE_PLANNING;
+    case VORTEX_UI_STAGE_EXECUTING:    return VORTEX_CORE_STATE_EXECUTING;
+    case VORTEX_UI_STAGE_HITL:         return VORTEX_CORE_STATE_APPROVAL;
+    case VORTEX_UI_STAGE_STREAMING:
+    case VORTEX_UI_STAGE_REPLY:        return VORTEX_CORE_STATE_RESPONDING;
+    case VORTEX_UI_STAGE_ERROR:
+    case VORTEX_UI_STAGE_OFFLINE:      return VORTEX_CORE_STATE_ERROR;
+    case VORTEX_UI_STAGE_READY:
+    default:                           return VORTEX_CORE_STATE_IDLE;
     }
 }
 
@@ -487,30 +450,8 @@ static void ui_anim_timer_cb(lv_timer_t *t)
     (void)t;
     s_anim_tick++;
 
-    /* 1. Minimalist boot reveal */
-    if (s_splash_layer) {
-        int16_t a1 = (int16_t)((270 + s_anim_tick * 4) % 360);
-        int16_t a2 = (int16_t)((90 - ((s_anim_tick * 6) % 360) + 360) % 360);
-        if (s_splash_arc1) lv_arc_set_rotation(s_splash_arc1, a1);
-        if (s_splash_arc2) lv_arc_set_rotation(s_splash_arc2, a2);
-        if (s_splash_dot) {
-            int p = s_anim_tick % 30;
-            int d = (p < 15) ? p : (30 - p);
-            lv_obj_set_style_bg_opa(s_splash_dot, (lv_opa_t)(160 + (d * 95) / 15), 0);
-        }
-
-        if (!s_splash_fading && (esp_timer_get_time() - s_boot_start_us) > 2100000LL) {
-            s_splash_fading = true;
-            lv_anim_t anim;
-            lv_anim_init(&anim);
-            lv_anim_set_var(&anim, s_splash_layer);
-            lv_anim_set_values(&anim, LV_OPA_COVER, LV_OPA_TRANSP);
-            lv_anim_set_time(&anim, 380);
-            lv_anim_set_path_cb(&anim, lv_anim_path_ease_in_out);
-            lv_anim_set_exec_cb(&anim, splash_anim_opa_cb);
-            lv_anim_set_ready_cb(&anim, splash_anim_ready_cb);
-            lv_anim_start(&anim);
-        }
+    /* Keep home screen idle animations quiet until Genesis boot finishes */
+    if (vortex_core_is_boot_active()) {
         return;
     }
 
@@ -526,6 +467,7 @@ static void ui_anim_timer_cb(lv_timer_t *t)
     if (s_stage == VORTEX_UI_STAGE_LISTENING && s_wave_layer) {
         uint32_t elapsed_ms = 0;
         uint16_t lvl = vortex_audio_get_live_level(&elapsed_ms);
+        vortex_core_set_audio_level(lvl);
 
         static const uint8_t weights[WAVE_BAR_COUNT] = {
             28, 42, 58, 72, 86, 96, 100, 100, 96, 86, 72, 58, 42, 28
@@ -680,114 +622,6 @@ static void update_page_badge(lv_coord_t target_y)
 
 /* ── Construction ────────────────────────────────────────────────────────── */
 
-static void start_anim(void *var,
-                       lv_anim_exec_xcb_t exec_cb,
-                       int32_t start,
-                       int32_t end,
-                       uint32_t delay_ms,
-                       uint32_t dur_ms,
-                       lv_anim_path_cb_t path_cb)
-{
-    lv_anim_t a;
-    lv_anim_init(&a);
-    lv_anim_set_var(&a, var);
-    lv_anim_set_exec_cb(&a, exec_cb);
-    lv_anim_set_values(&a, start, end);
-    lv_anim_set_delay(&a, delay_ms);
-    lv_anim_set_time(&a, dur_ms);
-    lv_anim_set_path_cb(&a, path_cb);
-    lv_anim_start(&a);
-}
-
-static void create_boot_splash(lv_obj_t *scr)
-{
-    s_splash_layer = lv_obj_create(scr);
-    lv_obj_set_size(s_splash_layer, UI_W, UI_H);
-    lv_obj_set_pos(s_splash_layer, 0, 0);
-    lv_obj_set_style_bg_color(s_splash_layer, lv_color_hex(COL_BG_CANVAS), 0);
-    lv_obj_set_style_bg_opa(s_splash_layer, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(s_splash_layer, 0, 0);
-    lv_obj_set_style_radius(s_splash_layer, 0, 0);
-    lv_obj_clear_flag(s_splash_layer, LV_OBJ_FLAG_SCROLLABLE);
-
-    s_splash_arc1 = lv_arc_create(s_splash_layer);
-    lv_obj_set_size(s_splash_arc1, 66, 66);
-    lv_obj_align(s_splash_arc1, LV_ALIGN_CENTER, 0, -34);
-    lv_arc_set_rotation(s_splash_arc1, 270);
-    lv_arc_set_bg_angles(s_splash_arc1, 0, 360);
-    lv_arc_set_angles(s_splash_arc1, 0, 0);
-    lv_obj_remove_style(s_splash_arc1, NULL, LV_PART_KNOB);
-    lv_obj_clear_flag(s_splash_arc1, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_arc_color(s_splash_arc1, lv_color_hex(0x161B26), LV_PART_MAIN);
-    lv_obj_set_style_arc_width(s_splash_arc1, 3, LV_PART_MAIN);
-    lv_obj_set_style_arc_color(s_splash_arc1, lv_color_hex(COL_TEXT_PRIMARY), LV_PART_INDICATOR);
-    lv_obj_set_style_arc_width(s_splash_arc1, 3, LV_PART_INDICATOR);
-
-    s_splash_arc2 = lv_arc_create(s_splash_layer);
-    lv_obj_set_size(s_splash_arc2, 42, 42);
-    lv_obj_align(s_splash_arc2, LV_ALIGN_CENTER, 0, -34);
-    lv_arc_set_rotation(s_splash_arc2, 90);
-    lv_arc_set_bg_angles(s_splash_arc2, 0, 360);
-    lv_arc_set_angles(s_splash_arc2, 0, 0);
-    lv_obj_remove_style(s_splash_arc2, NULL, LV_PART_KNOB);
-    lv_obj_clear_flag(s_splash_arc2, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_arc_color(s_splash_arc2, lv_color_hex(0x11151E), LV_PART_MAIN);
-    lv_obj_set_style_arc_width(s_splash_arc2, 2, LV_PART_MAIN);
-    lv_obj_set_style_arc_color(s_splash_arc2, lv_color_hex(COL_EMBER), LV_PART_INDICATOR);
-    lv_obj_set_style_arc_width(s_splash_arc2, 2, LV_PART_INDICATOR);
-
-    s_splash_dot = lv_obj_create(s_splash_layer);
-    lv_obj_set_size(s_splash_dot, 10, 10);
-    lv_obj_align(s_splash_dot, LV_ALIGN_CENTER, 0, -34);
-    lv_obj_set_style_radius(s_splash_dot, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(s_splash_dot, lv_color_hex(COL_EMBER), 0);
-    lv_obj_set_style_border_width(s_splash_dot, 0, 0);
-    lv_obj_set_style_opa(s_splash_dot, LV_OPA_TRANSP, 0);
-
-    s_splash_title = lv_label_create(s_splash_layer);
-    lv_label_set_text(s_splash_title, "Vortex One");
-    lv_obj_set_style_text_font(s_splash_title, &lv_font_montserrat_24, 0);
-    lv_obj_set_style_text_color(s_splash_title, lv_color_hex(COL_TEXT_PRIMARY), 0);
-    lv_obj_set_style_opa(s_splash_title, LV_OPA_TRANSP, 0);
-    lv_obj_align(s_splash_title, LV_ALIGN_CENTER, 0, 32);
-
-    s_splash_line = lv_obj_create(s_splash_layer);
-    lv_obj_set_size(s_splash_line, 0, 2);
-    lv_obj_set_style_bg_color(s_splash_line, lv_color_hex(COL_EMBER), 0);
-    lv_obj_set_style_border_width(s_splash_line, 0, 0);
-    lv_obj_set_style_radius(s_splash_line, 1, 0);
-    lv_obj_align(s_splash_line, LV_ALIGN_CENTER, 0, 40);
-
-    s_splash_sub = lv_label_create(s_splash_layer);
-    lv_label_set_text(s_splash_sub, "Personal Voice Agent");
-    lv_obj_set_style_text_font(s_splash_sub, &lv_font_montserrat_12, 0);
-    lv_obj_set_style_text_color(s_splash_sub, lv_color_hex(0x94A3B8), 0);
-    lv_obj_set_style_opa(s_splash_sub, LV_OPA_TRANSP, 0);
-    lv_obj_align(s_splash_sub, LV_ALIGN_CENTER, 0, 56);
-
-    s_splash_bar = lv_bar_create(s_splash_layer);
-    lv_obj_set_size(s_splash_bar, 108, 2);
-    lv_bar_set_range(s_splash_bar, 0, 100);
-    lv_bar_set_value(s_splash_bar, 0, LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(s_splash_bar, lv_color_hex(0x19202D), LV_PART_MAIN);
-    lv_obj_set_style_bg_color(s_splash_bar, lv_color_hex(COL_TEXT_PRIMARY), LV_PART_INDICATOR);
-    lv_obj_set_style_opa(s_splash_bar, LV_OPA_TRANSP, 0);
-    lv_obj_align(s_splash_bar, LV_ALIGN_CENTER, 0, 78);
-
-    lv_obj_update_layout(s_splash_layer);
-    lv_coord_t title_final_y = lv_obj_get_y(s_splash_title) - 16;
-
-    start_anim(s_splash_dot,   splash_anim_opa_cb,     0,   255, 40,  320, lv_anim_path_ease_out);
-    start_anim(s_splash_arc1,  splash_anim_arc_end_cb, 0,   300, 80,  620, lv_anim_path_ease_in_out);
-    start_anim(s_splash_arc2,  splash_anim_arc_end_cb, 0,   210, 180, 560, lv_anim_path_ease_in_out);
-    start_anim(s_splash_title, splash_anim_opa_cb,     0,   255, 320, 420, lv_anim_path_ease_out);
-    start_anim(s_splash_title, splash_anim_y_cb,       title_final_y + 12, title_final_y, 320, 450, lv_anim_path_ease_out);
-    start_anim(s_splash_line,  splash_anim_w_cb,       0,   64,  500, 380, lv_anim_path_ease_out);
-    start_anim(s_splash_sub,   splash_anim_opa_cb,     0,   255, 680, 360, lv_anim_path_ease_out);
-    start_anim(s_splash_bar,   splash_anim_opa_cb,     0,   255, 760, 260, lv_anim_path_ease_out);
-    start_anim(s_splash_bar,   splash_anim_bar_cb,     0,   100, 820, 1180, lv_anim_path_ease_in_out);
-}
-
 void vortex_ui_init(void)
 {
     if (!s_san_buf) {
@@ -798,8 +632,6 @@ void vortex_ui_init(void)
     }
 
     if (!lvgl_port_lock(0)) return;
-
-    s_boot_start_us = esp_timer_get_time();
 
     lv_obj_t *scr = lv_scr_act();
     lv_obj_set_style_bg_color(scr, lv_color_hex(COL_BG_CANVAS), LV_PART_MAIN);
@@ -1090,13 +922,25 @@ void vortex_ui_init(void)
     }
 
     update_dock_keys();
-    create_boot_splash(scr);
+
+    vortex_core_boot_status_t init_st = {
+        .display_ready    = true,
+        .core_initialized = false,
+        .net_state        = VORTEX_BOOT_NET_CONNECTING,
+        .agent_state      = VORTEX_BOOT_AGENT_PENDING,
+    };
+    vortex_core_start_boot(scr, &init_st, NULL, NULL, false);
     s_anim_timer = lv_timer_create(ui_anim_timer_cb, ANIM_PERIOD_MS, NULL);
 
     lvgl_port_unlock();
 }
 
 /* ── Public UI controls ──────────────────────────────────────────────────── */
+
+void vortex_ui_set_boot_status(const vortex_core_boot_status_t *status)
+{
+    vortex_core_set_boot_status(status);
+}
 
 void vortex_ui_set_net_state(bool online, const char *badge_text)
 {
@@ -1131,6 +975,9 @@ void vortex_ui_set_stage(vortex_ui_stage_t stage,
     if (!s_stage_card || !lvgl_port_lock(50)) return;
 
     s_stage = stage;
+    if (!vortex_core_is_boot_active()) {
+        vortex_core_set_state(map_stage_to_core_state(stage));
+    }
     uint32_t accent = stage_accent_color(stage);
 
     if (s_status_dot) {

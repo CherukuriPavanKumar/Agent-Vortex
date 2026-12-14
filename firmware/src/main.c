@@ -44,6 +44,7 @@
 #include "nvs_flash.h"
 #include "vortex_audio.h"
 #include "vortex_buttons.h"
+#include "vortex_core.h"
 #include "vortex_net.h"
 #include "vortex_ui.h"
 
@@ -91,6 +92,12 @@ typedef enum {
 } net_job_type_t;
 
 static QueueHandle_t s_net_queue = NULL;
+static vortex_core_boot_status_t s_boot_status = {
+    .display_ready    = false,
+    .core_initialized = false,
+    .net_state        = VORTEX_BOOT_NET_CONNECTING,
+    .agent_state      = VORTEX_BOOT_AGENT_PENDING,
+};
 
 /* ── Helpers ─────────────────────────────────────────────────────────────── */
 
@@ -102,6 +109,15 @@ static void state_lock(void)
 static void state_unlock(void)
 {
     if (s_state_mux) xSemaphoreGive(s_state_mux);
+}
+
+static void push_boot_status(void)
+{
+    vortex_core_boot_status_t copy;
+    state_lock();
+    copy = s_boot_status;
+    state_unlock();
+    vortex_ui_set_boot_status(&copy);
 }
 
 static void reset_stream_state(void)
@@ -378,18 +394,43 @@ static void enqueue_net_job(net_job_type_t job)
 
 static void run_net_init(void)
 {
+    state_lock();
+    s_boot_status.net_state   = VORTEX_BOOT_NET_CONNECTING;
+    s_boot_status.agent_state = VORTEX_BOOT_AGENT_PENDING;
+    state_unlock();
+    push_boot_status();
+
     vortex_ui_set_net_state(false, "SYNC");
     vortex_ui_set_stage(VORTEX_UI_STAGE_THINKING,
                         "Connecting", "Joining Wi-Fi & backend...", NULL,
                         "Connecting to Agent Vortex", false);
 
-    bool ok = (vortex_net_init_wifi() == ESP_OK &&
+    esp_err_t wifi_err = vortex_net_init_wifi();
+    if (wifi_err == ESP_OK) {
+        state_lock();
+        s_boot_status.net_state   = VORTEX_BOOT_NET_CONNECTED;
+        s_boot_status.agent_state = VORTEX_BOOT_AGENT_CONNECTING;
+        state_unlock();
+        push_boot_status();
+        vortex_ui_set_net_state(false, "AUTH");
+    } else {
+        state_lock();
+        s_boot_status.net_state   = VORTEX_BOOT_NET_OFFLINE;
+        s_boot_status.agent_state = VORTEX_BOOT_AGENT_OFFLINE;
+        state_unlock();
+        push_boot_status();
+    }
+
+    bool ok = (wifi_err == ESP_OK &&
                vortex_net_auth() == ESP_OK &&
                vortex_net_create_conversation(s_convo_id, sizeof(s_convo_id)) == ESP_OK);
 
     state_lock();
     s_net_ready = ok;
+    s_boot_status.net_state   = (wifi_err == ESP_OK) ? VORTEX_BOOT_NET_CONNECTED : VORTEX_BOOT_NET_OFFLINE;
+    s_boot_status.agent_state = ok ? VORTEX_BOOT_AGENT_ONLINE : VORTEX_BOOT_AGENT_OFFLINE;
     state_unlock();
+    push_boot_status();
 
     if (ok) {
         vortex_ui_set_net_state(true, "ON");
@@ -821,6 +862,9 @@ void app_main(void)
     s_net_queue = xQueueCreate(4, sizeof(net_job_type_t));
 
     if (init_display_and_lvgl() != NULL) {
+        state_lock();
+        s_boot_status.display_ready = true;
+        state_unlock();
         vortex_ui_init();
     } else {
         ESP_LOGE(TAG, "Display/LVGL init failed — continuing headless");
@@ -832,6 +876,11 @@ void app_main(void)
     }
 
     ESP_ERROR_CHECK(vortex_buttons_init());
+
+    state_lock();
+    s_boot_status.core_initialized = true;
+    state_unlock();
+    push_boot_status();
 
     xTaskCreate(net_worker_task, "vortex_net", 10240, NULL, tskIDLE_PRIORITY + 2, NULL);
     xTaskCreate(app_control_task, "vortex_ctrl", 6144,

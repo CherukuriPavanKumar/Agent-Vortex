@@ -2,7 +2,7 @@
  * =============================================================================
  * Agent Vortex Handheld (Vortex One) — Polished LVGL 8.3 UI Module
  *
- * Designed for 240x320 SPI ILI9341 (180 deg rotated, non-touch, 3-button dock).
+ * Designed for 320x240 landscape SPI ILI9341 (non-touch, 3-button dock).
  * =============================================================================
  */
 
@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "vortex_buttons.h"
+#include "vortex_core.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -31,6 +32,7 @@ typedef enum {
 
 void vortex_ui_init(void);
 
+void vortex_ui_set_boot_status(const vortex_core_boot_status_t *status);
 void vortex_ui_set_net_state(bool online, const char *badge_text);
 void vortex_ui_set_prompt(const char *prompt_text);
 

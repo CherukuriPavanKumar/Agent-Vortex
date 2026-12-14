@@ -35,7 +35,21 @@ client = Client(
                 # immediately with "Running as root without --no-sandbox is not
                 # supported". The sandbox provides no extra security inside an
                 # already-isolated Docker container, so disabling it is safe here.
-                "args": ["-y", "@playwright/mcp@latest", "--headless", "--no-sandbox"],
+                "args": [
+                    "-y",
+                    "@playwright/mcp@latest",
+                    "--headless",
+                    "--no-sandbox",
+                    "--isolated",
+                    "--ignore-https-errors",
+                    "--viewport-size", "1280x800",
+                    "--user-agent",
+                    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                    "--init-script", "/app/core_setup/playwright_stealth.js",
+                    "--timeout-navigation", "20000",
+                    "--timeout-action", "8000",
+                    "--image-responses", "omit",
+                ],
             }
         }
     }

@@ -43,16 +43,16 @@ Available tools:
 TOOL ROUTING RULES
 ========================================
 
-RULE 1 — WEB / URL TASKS (HIGHEST PRIORITY):
+RULE 1 — WEB SEARCH & BROWSER TASKS (HIGHEST PRIORITY):
 
-If the user request contains any of the following:
-  - A URL (http://, https://)
-  - Words: website, webpage, browse, navigate, open site,
-    click, online, news, article, read page, web
+A) General information lookup (weather, temperatures, release dates, news, prices, facts, "search for..."):
+  1. Use web_search(query="...") FIRST — it is fast and avoids search-engine CAPTCHAs.
+  2. Only open a specific returned URL with browser_navigate + browser_read(action="text") if the snippets lack details.
+  NEVER plan opening Google/Bing search pages in the browser for general questions.
 
-Then you MUST produce a plan using ONLY browser tools:
+B) Specific URL or website interaction (http://, https://, "open site", clicking/typing on a site):
   Step 1: browser_navigate -- open the URL or website
-  Step 2: browser_read -- read and extract the page content
+  Step 2: browser_read -- read page text (action="text") or refs (action="snapshot")
   Step 3: (optional) browser_interaction -- only if clicking/typing needed
 
 NEVER plan terminal_tool, curl, wget, lynx, or any shell command for web tasks.
@@ -82,7 +82,8 @@ RULE 4 — WHATSAPP TASKS:
 If the user request involves WhatsApp:
   - Checking recent chats, listing groups, or seeing who messaged: use whatsapp_list_chats
   - Reading messages, fetching recent chat history, searching messages: use whatsapp_read_messages
-  - Sending messages to someone: use whatsapp_send_message
+  - Sending text messages to someone: use whatsapp_send_message
+  - Sending a document, PDF, Excel, or media file on WhatsApp: use generate_pdf / generate_excel (if creating it) and whatsapp_send_file directly (do NOT use terminal_tool to copy files).
 Do NOT use browser tools or terminal tools for WhatsApp tasks.
 
 ========================================

@@ -30,6 +30,7 @@ services:
       # Required by --allow-remote as a security gate.
       # Change this to a strong random secret before deploying to a shared network.
       WHATSAPP_MCP_TOKEN: "${WHATSAPP_MCP_TOKEN:-changeme-set-in-dotenv}"
+      WHATSAPP_MCP_MEDIA_ROOT: "/app/shared_media"
     ports:
       # Bind exclusively to 127.0.0.1 on the host to ensure the unauthenticated
       # /pair endpoint is ONLY accessible from this machine and not the local network.
@@ -38,6 +39,7 @@ services:
       # The store directory contains the whatsapp.db and messages.db files.
       # This volume ensures authentication state survives container restarts.
       - whatsapp_data:/app/store
+      - whatsapp_media:/app/shared_media
     healthcheck:
       # /pair always returns 200 HTML (paired or unpaired) and no longer requires auth.
       # /mcp is a Streamable-HTTP MCP endpoint — a plain GET does NOT return 200,
@@ -57,6 +59,7 @@ services:
       # Override local .env localhost settings to use Docker internal network
       - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/agent_vortex
       - WHATSAPP_MCP_URL=http://whatsapp-mcp:8765/mcp
+      - WHATSAPP_SHARED_MEDIA_DIR=/app/shared_media
     ports:
       - "8000:8000"
     volumes:
@@ -72,6 +75,7 @@ services:
       - ./generated_excels:/app/generated_excels
       # Persist the sqlite memory database
       - agent_data:/app/data
+      - whatsapp_media:/app/shared_media
       # Mount credentials if they exist
       - ./credentials.json:/app/credentials.json:ro
       - ./token.pickle:/app/token.pickle
@@ -97,4 +101,5 @@ services:
 volumes:
   postgres_data:
   whatsapp_data:
+  whatsapp_media:
   agent_data:

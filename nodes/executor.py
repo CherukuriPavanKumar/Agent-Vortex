@@ -54,19 +54,22 @@ IMPORTANT: You have access to past conversation history and long-term user prefe
 BROWSER-FIRST RULE (HIGHEST PRIORITY)
 \u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501
 
-When the task involves ANY of the following:
-  - A URL (http://, https://)
-  - A website, webpage, web app
-  - Browsing, navigating, opening a site
-  - Reading online content, news, articles, documentation
-  - Clicking, typing, submitting forms on the web
-  - Screenshots of websites
-  - Any online resource
+When the task involves general web lookups (weather, release dates, news, prices, facts):
+  - ALWAYS call web_search(query="...") FIRST instead of opening Google or Bing in the browser.
+  - Only call browser_navigate on a specific non-CAPTCHA URL if snippets are insufficient.
 
-You MUST use browser tools in this exact sequence:
-  1. browser_navigate(url="...") -- to open the website
-  2. browser_read()              -- to read/extract the page content
-  3. browser_interaction(...)    -- ONLY if clicking or typing is needed
+When the task involves opening or interacting with a specific website:
+  - A URL (http://, https://) or webpage interaction
+  - Clicking, typing, submitting forms on a website
+
+Use browser tools in this sequence:
+  1. browser_navigate(url="...")     -- open the website
+  2. browser_read(action="text")     -- clean readable page text (or "snapshot" when you need element refs)
+  3. browser_interaction(...)        -- only if clicking or typing is needed
+
+ANTI-LOOP & CAPTCHA RULE (CRITICAL):
+- If ANY tool returns "[BLOCKED: CAPTCHA / anti-bot wall ...]" or a 403/404 page, STOP interacting with that site immediately. Do NOT retry, reload, or switch between Google/Bing in the browser.
+- Fall back to web_search (with a specific query) or try an alternative open URL, and after at most 2 failed page attempts, summarize cleanly for the user.
 
 You are STRICTLY FORBIDDEN from using terminal_tool for web access.
 The following shell commands are PROHIBITED when browser tools are available:
@@ -100,7 +103,14 @@ GENERAL EXECUTION RULES
 - Never claim a task succeeded unless a tool returned success.
 - Never invent tool outputs.
 - If a tool fails, report the exact error. Do not retry with terminal_tool.
-- Be concise in final answers.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+RESPONSE LENGTH & STYLE (IMPORTANT)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+- DEFAULT TO COMPACT ANSWERS: Keep replies as short and direct as possible (usually 1-3 short sentences, ~25-60 words) with ONLY the essential answer the user asked for.
+- Avoid unrequested markdown headers (##), filler intros, "Caveats worth noting", repeated sources, or extra tips/recommendations. Plain clean text without emojis.
+- EXPAND ONLY WHEN REQUESTED: If the user explicitly asks for detail, a thorough explanation, a full breakdown, or a lengthy output (e.g. "explain in detail", "give me everything", "write a detailed..."), provide a complete, well-structured response.
 """
 )
 

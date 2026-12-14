@@ -21,6 +21,7 @@ from tools.browser_navigate import browser_navigate
 from tools.browser_read import browser_read
 from tools.browser_interaction import browser_interaction
 from tools.browser_tabs import browser_tabs
+from tools.web_search import web_search
 
 # ----------------------------------------------------------
 # Gmail Tools
@@ -45,6 +46,7 @@ BASE_TOOLS = [
     terminal_tool,
     generate_pdf,
     generate_excel,
+    web_search,
     browser_navigate,
     browser_read,
     browser_interaction,
@@ -69,6 +71,10 @@ TOOL_DESCRIPTIONS = {
         "package management (pip/apt), git operations, and system inspection. "
         "NEVER use this for web browsing, URLs, or fetching online content. "
         "Do NOT use curl, wget, or lynx for websites — use browser_navigate instead."
+    ),
+    "web_search": (
+        "Fast web search returning titles, URLs, and snippets without opening a browser or hitting CAPTCHAs. "
+        "USE THIS FIRST for weather, release dates, news, prices, and general online lookups."
     ),
     "browser_navigate": (
         "Open and navigate websites using a real Chromium browser. "

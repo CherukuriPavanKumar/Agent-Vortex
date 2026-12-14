@@ -1,5 +1,6 @@
 from langchain.tools import tool
 from core_setup.mcp_client import call_browser_tool
+from tools._browser_utils import format_browser_output
 
 
 @tool
@@ -35,6 +36,6 @@ async def browser_navigate(url: str | None = None, direction: str | None = None)
             return "Invalid navigation request. Provide url or direction='back'."
 
         text = result.content[0].text if result.content else "Navigated successfully."
-        return text[:1000]
+        return format_browser_output(text, max_chars=3500)
     except Exception as e:
         return f"Navigation error: {str(e)}"

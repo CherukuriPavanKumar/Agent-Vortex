@@ -12,6 +12,7 @@ TOOL_RISK = {
     "browser_interaction": "medium",
 
     # Low Risk
+    "web_search": "low",
     "gmail_read": "low",
     "calendar_read": "low",
     "whatsapp_list_chats": "low",

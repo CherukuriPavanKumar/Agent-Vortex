@@ -20,7 +20,11 @@ from core_setup.mcp_client import make_whatsapp_client
 import asyncio
 import json
 import logging
+import os
 import re
+import shutil
+import uuid
+from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
@@ -243,6 +247,46 @@ async def whatsapp_send_reaction(
         return f"WhatsApp reaction error: {e}"
 
 
+def _resolve_local_media_file(file_path: str) -> Path | None:
+    """Resolve an existing local file path across generated_pdfs/generated_excels/cwd."""
+    raw = (file_path or "").strip()
+    if not raw:
+        return None
+    p = Path(raw)
+    candidates = [p]
+    if not p.is_absolute():
+        candidates.extend([
+            Path("/app") / p,
+            Path("/app/generated_pdfs") / p.name,
+            Path("/app/generated_excels") / p.name,
+        ])
+    for cand in candidates:
+        if cand.is_file():
+            return cand.resolve()
+    return None
+
+
+def _stage_file_for_whatsapp(src: Path) -> str:
+    """
+    Ensure the file sits inside WHATSAPP_SHARED_MEDIA_DIR (mounted at
+    WHATSAPP_MCP_MEDIA_ROOT in whatsapp-mcp) while keeping its clean filename.
+    """
+    shared_dir = os.environ.get("WHATSAPP_SHARED_MEDIA_DIR", "").strip()
+    if not shared_dir:
+        return str(src)
+
+    shared_root = Path(shared_dir).resolve()
+    shared_root.mkdir(parents=True, exist_ok=True)
+    if src == shared_root or shared_root in src.parents:
+        return str(src)
+
+    stage_dir = shared_root / uuid.uuid4().hex[:8]
+    stage_dir.mkdir(parents=True, exist_ok=True)
+    dst = stage_dir / src.name
+    shutil.copy2(src, dst)
+    return str(dst)
+
+
 @tool
 async def whatsapp_send_file(
     contact_name: str,
@@ -250,17 +294,22 @@ async def whatsapp_send_file(
     caption: str = "",
 ) -> str:
     """
-    Send a file (image, PDF, video, audio, etc.) as a WhatsApp attachment.
+    Send a file (image, PDF, Excel, video, audio, etc.) as a WhatsApp attachment.
 
     - contact_name: contact display-name, phone number, or JID.
-    - file_path: absolute path to the file on the server filesystem, e.g. "/tmp/report.pdf".
-      The WhatsApp MCP sidecar must be able to read this path (files in /tmp and /app/uploads
-      are accessible from the container).
+    - file_path: path to the file on the server filesystem (e.g. from generate_pdf
+      or generate_excel). Automatically staged into shared storage for WhatsApp MCP.
     - caption: optional text caption shown below the attachment (leave blank for none).
 
     Returns confirmation with file details on success.
     """
     logger.info("whatsapp_send_file: contact=%s file=%s", contact_name, file_path)
+    src_path = _resolve_local_media_file(file_path)
+    if not src_path:
+        return f"WhatsApp send-file error: file not found at '{file_path}'."
+
+    media_path = _stage_file_for_whatsapp(src_path)
+
     try:
         wa_client = make_whatsapp_client()
         async with wa_client:
@@ -268,7 +317,7 @@ async def whatsapp_send_file(
             if err:
                 return err
 
-            args: dict = {"recipient": jid, "media_path": file_path}
+            args: dict = {"recipient": jid, "media_path": media_path}
             if caption:
                 args["caption"] = caption
 
@@ -277,7 +326,7 @@ async def whatsapp_send_file(
                 timeout=_TIMEOUT_WRITE * 2,  # file upload may be slower
             )
             text = _first_text(result)
-            return text or f"File '{file_path}' sent to {contact_name}."
+            return text or f"File '{src_path.name}' sent to {contact_name}."
 
     except asyncio.TimeoutError:
         logger.error("whatsapp_send_file timeout")
