@@ -1,10 +1,11 @@
-from langchain_core.messages import SystemMessage
+from langchain_core.messages import AIMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
-from core_setup.llm import structured_invoke
+from core_setup.context import build_model_context, load_context_limits
+from core_setup.llm import StructuredOutputError, structured_invoke
 from core_setup.tools import build_tool_context
 
-from memory.ltm.context import build_memory_context
+from memory.ltm.context import build_memory_context, memory_system_message
 
 from schemas import Plan
 from state import AgentState
@@ -98,33 +99,59 @@ GENERAL PLANNING RULES
 """
     )
 
-    memory_message = SystemMessage(
-        content=f"""
-Known User Information:
+    limits = load_context_limits()
 
-{memory_context}
-"""
+    model_messages = [planner_prompt]
+
+    if memory_context:
+        model_messages.append(
+            memory_system_message(memory_context)
+        )
+
+    model_messages.extend(
+        build_model_context(
+            state["messages"],
+            history_tokens=limits.planner_history_tokens,
+            old_tool_output_chars=limits.old_tool_output_chars,
+        )
     )
 
-    result = await structured_invoke(
-        messages=[
-            planner_prompt,
-            memory_message,
-            *state["messages"],
-        ],
-        schema=Plan,
-    )
-
-    if result is None:
-        return {
-            "error": "Planner failed.",
-            "plan": [],
-            "planned_tools": [],
-        }
+    try:
+        result = await structured_invoke(
+            messages=model_messages,
+            schema=Plan,
+        )
+    except StructuredOutputError as e:
+        print(f"[Planner Error] ({e.kind}) {e}")
+        return _planner_failure(e)
 
     return {
         "plan": result.plan,
         "planned_tools": result.tools,
         "memory_context": memory_context,
         "error": None,
+    }
+
+
+def _planner_failure(error: StructuredOutputError) -> dict:
+    """
+    End the turn with an honest assistant message. Nothing was executed,
+    so say so, rather than leaving the user's own message as the last one.
+    """
+    if error.kind == "provider":
+        user_text = (
+            "I couldn't reach the language model to plan this request, "
+            "so nothing was done. Please try again in a moment."
+        )
+    else:
+        user_text = (
+            "I couldn't produce a valid plan for this request, "
+            "so nothing was done. Please try rephrasing it."
+        )
+
+    return {
+        "messages": [AIMessage(content=user_text)],
+        "error": f"Planner failed ({error.kind}): {error}",
+        "plan": [],
+        "planned_tools": [],
     }

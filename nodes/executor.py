@@ -4,7 +4,9 @@ from langchain_core.messages import (
 )
 
 from state import AgentState
+from core_setup.context import build_model_context, load_context_limits
 from core_setup.llm import invoke
+from memory.ltm.context import memory_system_message
 
 # Browser-related keyword triggers for routing validation
 _WEB_KEYWORDS = {
@@ -167,22 +169,22 @@ async def executor_node(
             ]
         }
 
+    limits = load_context_limits()
+
     messages = [
         EXECUTOR_PROMPT,
-        *state["messages"],
+        *build_model_context(
+            state["messages"],
+            history_tokens=limits.executor_history_tokens,
+            old_tool_output_chars=limits.old_tool_output_chars,
+        ),
     ]
 
     memory_context = state.get("memory_context")
     if memory_context:
         messages.insert(
             1,
-            SystemMessage(
-                content=f"""
-Known User Information:
-
-{memory_context}
-"""
-            )
+            memory_system_message(memory_context),
         )
 
     tools = config[

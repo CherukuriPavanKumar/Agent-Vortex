@@ -293,8 +293,18 @@ async def run_chat_loop(
 
             if result.get("error"):
 
+                # Show the user-facing reply the failing node produced,
+                # then the raw details (local CLI: keep them for debugging).
+                error_messages = result.get("messages", [])
+                if error_messages and not isinstance(
+                    error_messages[-1], HumanMessage
+                ):
+                    print_assistant_response(
+                        error_messages[-1].content
+                    )
+
                 print(
-                    f"\n[Error]\n"
+                    f"\n[Error details]\n"
                     f"{result['error']}"
                 )
 
@@ -455,7 +465,8 @@ async def shutdown(
 
         await extract_and_store_memories(
             messages,
-            user_id=getpass.getuser()
+            user_id=getpass.getuser(),
+            thread_id=conversation_id,
         )
 
     except Exception as e:

@@ -3,7 +3,6 @@ import base64
 import getpass
 import json
 import os
-import sys
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -21,6 +20,8 @@ from core_setup.checkpointer import get_checkpointer
 from core_setup.llm import health_check
 from core_setup.tools import load_tools
 from core_setup.mcp_client import initialize_browser_mcp, shutdown_browser_mcp
+from core_setup.errors import public_error, public_state_error
+from core_setup.streaming import final_reply, normalize_content, stream_reply_events
 from nodes.builder import build_graph
 
 from memory.conversations import (
@@ -178,23 +179,6 @@ def _build_config(conversation_id: str) -> dict:
     }
 
 
-def _normalize_content(content) -> str:
-    """Normalize LLM response content to a plain string."""
-    if isinstance(content, str):
-        return content
-    if isinstance(content, list):
-        parts = []
-        for item in content:
-            if isinstance(item, str):
-                parts.append(item)
-            elif isinstance(item, dict) and "text" in item:
-                parts.append(item["text"])
-            else:
-                parts.append(str(item))
-        return "\n".join(parts)
-    return str(content)
-
-
 def _sse_event(data: dict) -> str:
     """Format a single SSE event."""
     return f"data: {json.dumps(data)}\n\n"
@@ -303,8 +287,10 @@ async def transcribe_audio(request: Request):
         text = (resp.choices[0].message.content or "").strip()
         return {"text": text}
     except Exception as e:
-        print(f"[STT Error]: {e}", file=sys.stderr)
-        raise HTTPException(status_code=500, detail=f"Transcription failed: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=public_error(e, "Transcription", message="Transcription failed."),
+        )
 
 
 # ==========================================================
@@ -347,7 +333,7 @@ async def get_chat_history(conversation_id: str):
     for msg in state.values.get("messages", []):
         messages.append({
             "role": "user" if isinstance(msg, HumanMessage) else "assistant",
-            "content": _normalize_content(msg.content),
+            "content": normalize_content(msg.content),
         })
 
     # Check for pending interrupt
@@ -391,24 +377,24 @@ async def chat_stream(conversation_id: str, req: ChatRequest):
         accumulated = ""
 
         try:
-            async for event in graph.astream_events(
+            events = graph.astream_events(
                 {"messages": [HumanMessage(content=req.message)]},
                 config=config,
                 version="v2",
-            ):
-                kind = event["event"]
+            )
 
-                # Stream individual tokens from the LLM
-                if kind == "on_chat_model_stream":
-                    chunk = event["data"].get("chunk")
-                    if chunk and hasattr(chunk, "content") and chunk.content:
-                        token = chunk.content
-                        if isinstance(token, str) and token:
-                            accumulated += token
-                            yield _sse_event({"type": "token", "content": token})
+            # Only the executor's text is the reply; planner JSON and
+            # other internal model calls are filtered out.
+            async for payload in stream_reply_events(events):
+                if payload["type"] == "token":
+                    accumulated += payload["content"]
+                yield _sse_event(payload)
 
         except Exception as e:
-            yield _sse_event({"type": "error", "content": str(e)})
+            yield _sse_event({
+                "type": "error",
+                "content": public_error(e, f"Chat stream {conversation_id}"),
+            })
             return
 
         # After stream completes, check for interrupt
@@ -432,14 +418,14 @@ async def chat_stream(conversation_id: str, req: ChatRequest):
             if not has_interrupt:
                 # Get the final full message from state
                 msgs = state.values.get("messages", [])
-                if msgs:
-                    final = _normalize_content(msgs[-1].content)
-                    yield _sse_event({"type": "done", "content": final})
-                else:
-                    yield _sse_event({"type": "done", "content": accumulated})
+                yield _sse_event({
+                    "type": "done",
+                    "content": final_reply(msgs, accumulated),
+                })
 
         except Exception as e:
-            yield _sse_event({"type": "done", "content": accumulated or str(e)})
+            fallback = public_error(e, f"Chat stream final state {conversation_id}")
+            yield _sse_event({"type": "done", "content": accumulated or fallback})
 
         # Generate title for first message and send as SSE event
         try:
@@ -494,8 +480,10 @@ async def chat(conversation_id: str, req: ChatRequest):
         return _format_result(result)
 
     except Exception as e:
-        print(f"Chat error: {e}", file=sys.stderr)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(
+            status_code=500,
+            detail=public_error(e, f"Chat {conversation_id}"),
+        )
 
 
 # ==========================================================
@@ -517,8 +505,10 @@ async def approve(conversation_id: str, req: ApproveRequest):
         )
         return _format_result(result)
     except Exception as e:
-        print(f"Approve error: {e}", file=sys.stderr)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(
+            status_code=500,
+            detail=public_error(e, f"Approve {conversation_id}"),
+        )
 
 
 # ==========================================================
@@ -547,13 +537,16 @@ async def extract_memories(conversation_id: str):
         await extract_and_store_memories(
             messages,
             user_id=getpass.getuser(),
+            thread_id=conversation_id,
         )
 
         return {"extracted": True, "message_count": len(messages)}
 
     except Exception as e:
-        print(f"Memory extraction error: {e}", file=sys.stderr)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(
+            status_code=500,
+            detail=public_error(e, f"Memory extraction {conversation_id}"),
+        )
 
 
 # ==========================================================
@@ -570,14 +563,21 @@ def _format_result(result: dict) -> dict:
             "planned_tools": interrupt.get("planned_tools", interrupt.get("tools", [])),
         }
 
-    if result.get("error"):
-        return {"status": "error", "error": result["error"]}
-
     messages = result.get("messages", [])
+
+    if result.get("error"):
+        # The raw error (e.g. planner/provider details) stays in the
+        # server log. Nodes that fail end the turn with a user-facing
+        # AIMessage; return that, or a generic message with a reference.
+        if messages and isinstance(messages[-1], AIMessage):
+            public_state_error(result["error"], "Graph run")
+            return {"status": "error", "error": normalize_content(messages[-1].content)}
+        return {"status": "error", "error": public_state_error(result["error"], "Graph run")}
+
     if not messages:
         return {"status": "success", "message": "No response."}
 
     return {
         "status": "success",
-        "message": _normalize_content(messages[-1].content),
+        "message": normalize_content(messages[-1].content),
     }
