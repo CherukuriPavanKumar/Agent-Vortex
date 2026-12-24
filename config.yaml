@@ -2,4 +2,28 @@ llm:
   model: "deepseek/deepseek-v4.1-flash-1017"
   temperature: 1.0
   timeout: 120
+  # Transport retries (connection errors, 429, 5xx) done by the OpenAI client.
   max_retries: 3
+  # Structured output (planner, memory extraction).
+  # json_schema | function_calling | json_mode — switch to function_calling
+  # if the chosen OpenRouter model does not support response_format json_schema.
+  structured_output_method: "json_schema"
+  # Extra attempts when the model replies but the output fails validation.
+  structured_output_retries: 1
+
+context:
+  # Approximate token budget for EARLIER turns sent to each model call.
+  # The current turn (latest user message + its tool calls) is always sent in full.
+  planner_history_tokens: 4000
+  executor_history_tokens: 12000
+  # Tool outputs from earlier turns are shortened to this many characters.
+  old_tool_output_chars: 800
+
+memory:
+  # Long-term memories injected into the prompt per call.
+  max_retrieved: 50
+  # Extracted memories below this confidence are not stored.
+  min_confidence: 0.5
+  # Transcript sent to the memory extractor.
+  max_transcript_messages: 30
+  max_assistant_chars: 400
