@@ -2,17 +2,17 @@
  * =============================================================================
  * Agent Vortex Handheld — Vortex Core Visual Identity & Boot Animation Component
  *
- * Implements the "VORTEX GENESIS" 4-second cinematic boot animation and defines
- * the state architecture for all future Agent Vortex core states.
+ * Implements the "VORTEX GENESIS" 4-second cinematic boot animation, defines the
+ * state architecture for all future Agent Vortex core states, and holds the
+ * shared visual identity: the Vortex Ring (vortex_ring.h) and the Geist fonts.
  *
- * Palette ("Vortex Midnight"):
- *   Background   : #080F1C
- *   Surface      : #111B2B
- *   Cyan         : #24D6E7
- *   ElectricBlue : #397BFF
- *   Violet       : #8B7CFF
- *   White        : #F0F6FC
- *   Success      : #39D6A3
+ * Palette ("Vortex Ring"):
+ *   Background   : #000000
+ *   Lines        : #303030
+ *   Secondary    : #888888
+ *   Primary      : #F0F0F0
+ *   Accent       : #E89838   (mic live / approval)
+ *   Fault        : #E04848
  * =============================================================================
  */
 

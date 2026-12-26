@@ -2,14 +2,15 @@
  * =============================================================================
  * Agent Vortex Handheld (Vortex One) — Polished LVGL 8.3 Landscape UI (320x240)
  *
- * Aesthetics: "Obsidian & Ember"
+ * Aesthetics: "Vortex Ring" — monochrome, hairlines, Geist type.
+ *   Amber = the mic is live or the user must decide. Red = fault.
  *   - 320x240 landscape (rotated 90 deg CCW from 180 deg portrait)
  *   - VORTEX GENESIS 4 s cinematic boot animation via vortex_core component
- *   - Live INMP441 14-bar equalizer & elapsed timer during voice capture
- *   - Side-by-side dual counter-rotating orbital loader during STT/LLM/Tool run
+ *   - Vortex Ring status screens; while listening, blade length follows the
+ *     INMP441 level and the lit arc shows recording time used
  *   - Rich Markdown renderer (headings, bright highlights, inline code, bullets)
  *     + UTF-8 emoji/unsupported-glyph sanitizer (zero tofu boxes)
- *   - Non-overlapping scrollable card + contextual 3-button dock
+ *   - Scrollable reading area + contextual 3-button key row
  * =============================================================================
  */
 
@@ -25,45 +26,64 @@
 #include "lvgl.h"
 #include "vortex_audio.h"
 #include "vortex_core.h"
+#include "vortex_ring.h"
+#include "vortex_text.h"
 
 /* ── Geometry (320x240 landscape) ────────────────────────────────────────── */
 #define UI_W              320
 #define UI_H              240
-#define WAVE_BAR_COUNT    14
 #define ANIM_PERIOD_MS    40
 #define SAN_BUF_CAP       4096
 #define FMT_BUF_CAP       6144
 
-/* ── Palette ─────────────────────────────────────────────────────────────── */
-#define COL_BG_CANVAS     0x090B10
-#define COL_BG_TOPBAR     0x0D1119
-#define COL_BG_CARD       0x121620
-#define COL_BORDER_DIM    0x20293A
-#define COL_TEXT_PRIMARY  0xF1F5F9
-#define COL_TEXT_BODY     0xCBD5E1
-#define COL_TEXT_MUTED    0x64748B
+/* ── Palette (channels are multiples of 8 so greys stay neutral in RGB565) ─ */
+#define COL_BG            0x000000
+#define COL_LINE          0x303030
+#define COL_DIM           0x888888
+#define COL_BODY          0xB8B8B8
+#define COL_HI            0xF0F0F0
+#define COL_AMBER         0xE89838
+#define COL_RED           0xE04848
 
-#define COL_EMBER         0xF97316
-#define COL_CYAN          0x38BDF8
-#define COL_CYAN_DEEP     0x0284C7
-#define COL_EMERALD       0x10B981
-#define COL_AMBER         0xF59E0B
-#define COL_CORAL         0xEF4444
+/* ── Type (Geist / Geist Mono, SIL OFL — see fonts/OFL.txt) ──────────────── */
+LV_FONT_DECLARE(vx_font_mono_12)
+LV_FONT_DECLARE(vx_font_label_13)
+LV_FONT_DECLARE(vx_font_text_15)
+LV_FONT_DECLARE(vx_font_strong_15)
+LV_FONT_DECLARE(vx_font_timer_20)
+LV_FONT_DECLARE(vx_font_title_22)
+
+#define TEXT_LINE_H       20
+#define READ_H            (7 * TEXT_LINE_H)
+#define READ_H_HITL       (6 * TEXT_LINE_H)
+
+/* Status screens: ring on the left, title and text on the right */
+#define MAIN_H            162
+#define RING_SIZE         VORTEX_HOME_RING_SIZE
+#define STATUS_X          132
+#define STATUS_W          172
+
+/* A full redraw holds the LVGL lock for ~75 ms; a shorter wait would drop updates */
+#define UI_LOCK_MS        500
+
+/* Plans longer than the screen scroll by themselves, one line at a time */
+#define PLAN_HOLD_MS      4000
+#define PLAN_LINE_MS      1800
+
+/* main.c builds the plan in a 512-byte buffer and stops adding steps at 480 */
+#define PLAN_MAY_BE_CUT   480
+
+/* Approval countdown ruler: one mark per second of the 60 s limit */
+#define RULER_MARKS       60
 
 /* ── Widget handles ──────────────────────────────────────────────────────── */
 static lv_obj_t *s_status_dot    = NULL;
-static lv_obj_t *s_net_pill      = NULL;
+static lv_obj_t *s_net_icon      = NULL;
 static lv_obj_t *s_net_lbl       = NULL;
 
-static lv_obj_t *s_prompt_card   = NULL;
 static lv_obj_t *s_prompt_layer  = NULL;
 static lv_obj_t *s_prompt_accent = NULL;
 static lv_obj_t *s_prompt_lbl    = NULL;
-
-static lv_obj_t *s_wave_layer    = NULL;
-static lv_obj_t *s_wave_time_lbl = NULL;
-static lv_obj_t *s_wave_bars[WAVE_BAR_COUNT] = { NULL };
-static lv_obj_t *s_wave_prog     = NULL;
 
 static lv_obj_t *s_stage_card    = NULL;
 static lv_obj_t *s_stage_icon    = NULL;
@@ -71,17 +91,16 @@ static lv_obj_t *s_stage_lbl     = NULL;
 static lv_obj_t *s_badge_pill    = NULL;
 static lv_obj_t *s_badge_lbl     = NULL;
 
-static lv_obj_t *s_loader_layer  = NULL;
-static lv_obj_t *s_arc_outer     = NULL;
-static lv_obj_t *s_arc_inner     = NULL;
-static lv_obj_t *s_loader_glyph  = NULL;
-static lv_obj_t *s_loader_title  = NULL;
-static lv_obj_t *s_loader_sub    = NULL;
+static lv_obj_t *s_status_layer  = NULL;
+static lv_obj_t *s_ring          = NULL;
+static lv_obj_t *s_ring_time     = NULL;
+static lv_obj_t *s_status_title  = NULL;
+static lv_obj_t *s_status_body   = NULL;
 
 static lv_obj_t *s_reply_box     = NULL;
-static lv_obj_t *s_detail_lbl    = NULL;
-static lv_obj_t *s_hint_lbl      = NULL;
-static lv_obj_t *s_hitl_bar      = NULL;
+static lv_obj_t *s_detail_txt    = NULL;
+static lv_obj_t *s_hitl_ruler    = NULL;
+static uint8_t   s_hitl_left     = RULER_MARKS;
 
 static lv_obj_t *s_dock_btn[VORTEX_BTN_COUNT] = { NULL };
 static lv_obj_t *s_dock_lbl[VORTEX_BTN_COUNT] = { NULL };
@@ -98,12 +117,13 @@ static vortex_ui_stage_t s_stage          = VORTEX_UI_STAGE_OFFLINE;
 static bool              s_overflows      = false;
 static lv_coord_t        s_scroll_target  = 0;
 static int16_t           s_anim_tick      = 0;
-static uint8_t           s_wave_smooth[WAVE_BAR_COUNT] = { 0 };
+static uint32_t          s_plan_next_ms   = 0;
+static uint16_t          s_voice_level    = 0;
 
 static void update_dock_keys(void);
 static void update_page_badge(lv_coord_t target_y);
 
-/* ── UTF-8 Sanitizer & Rich Markdown -> LVGL Formatter ───────────────────── */
+/* ── UTF-8 Sanitizer & Markdown -> vortex_text Formatter ───────────────────── */
 
 static uint32_t next_utf8_cp(const char **pp)
 {
@@ -134,7 +154,7 @@ static uint32_t next_utf8_cp(const char **pp)
     return 0;
 }
 
-/* Strip emojis/unsupported glyphs so Montserrat 12 never draws tofu rectangles */
+/* Strip emojis/unsupported glyphs so the text font never draws tofu rectangles */
 static void sanitize_utf8_for_font(const char *src, char *dst, size_t cap)
 {
     if (!src || !dst || cap == 0) return;
@@ -160,7 +180,7 @@ static void sanitize_utf8_for_font(const char *src, char *dst, size_t cap)
         if (cp == 0x2190u) { memcpy(dst + out, "<-", 2); out += 2; continue; }
         if (cp == 0x00D7u) { dst[out++] = 'x'; continue; }
 
-        /* Supported directly in Montserrat 12: printable ASCII, newline, deg, bullet */
+        /* Printable ASCII and newline */
         if (cp == '\n' || (cp >= 0x20u && cp <= 0x7Eu)) {
             /* Collapse double spaces left behind when an emoji between spaces is stripped */
             if (cp == ' ' && out > 0 && dst[out - 1] == ' ') {
@@ -174,8 +194,17 @@ static void sanitize_utf8_for_font(const char *src, char *dst, size_t cap)
             dst[out++] = (char)cp;
             continue;
         }
-        if (cp == 0x00B0u) { dst[out++] = '\xC2'; dst[out++] = '\xB0'; continue; }
-        if (cp == 0x2022u) { dst[out++] = '\xE2'; dst[out++] = '\x80'; dst[out++] = '\xA2'; continue; }
+        if (cp == 0x2022u || cp == 0x20B9u) {   /* bullet, rupee */
+            dst[out++] = (char)(0xE0u | (cp >> 12));
+            dst[out++] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+            dst[out++] = (char)(0x80u | (cp & 0x3Fu));
+            continue;
+        }
+        if (cp >= 0x00A1u && cp <= 0x00FFu && cp != 0x00ADu) {   /* Latin-1: accents, degree... */
+            dst[out++] = (char)(0xC0u | (cp >> 6));
+            dst[out++] = (char)(0x80u | (cp & 0x3Fu));
+            continue;
+        }
         /* All other multi-byte glyphs / emojis (4-byte U+1Fxxx, dingbats, etc.) dropped cleanly */
     }
 
@@ -185,12 +214,8 @@ static void sanitize_utf8_for_font(const char *src, char *dst, size_t cap)
     dst[out] = '\0';
 }
 
-static size_t fmt_append_char(char *dst, size_t pos, size_t cap, char c, bool escape_hash)
+static size_t fmt_append_char(char *dst, size_t pos, size_t cap, char c)
 {
-    if (c == '#' && escape_hash) {
-        if (pos + 2 < cap) { dst[pos++] = '#'; dst[pos++] = '#'; }
-        return pos;
-    }
     if (pos + 1 < cap) dst[pos++] = c;
     return pos;
 }
@@ -203,13 +228,13 @@ static size_t fmt_append_str(char *dst, size_t pos, size_t cap, const char *s)
     return pos;
 }
 
-/* Format inline Markdown (**bold**, `code`, [label](url), *em*) using LVGL #RRGGBB ...# */
+/* Format inline Markdown (**bold**, `code`, [label](url), *em*) as strong runs; base = style to return to */
 static size_t emit_inline_md(const char *line,
                              size_t len,
                              char *dst,
                              size_t pos,
                              size_t cap,
-                             bool allow_color_tags)
+                             char base)
 {
     size_t i = 0;
     while (i < len && pos + 16 < cap) {
@@ -223,11 +248,11 @@ static size_t emit_inline_md(const char *line,
                 end++;
             }
             if (end + 1 < len && end > i + 2) {
-                if (allow_color_tags) pos = fmt_append_str(dst, pos, cap, "#FFFFFF ");
+                pos = fmt_append_char(dst, pos, cap, VT_STRONG);
                 for (size_t k = i + 2; k < end; k++) {
-                    pos = fmt_append_char(dst, pos, cap, line[k], allow_color_tags);
+                    pos = fmt_append_char(dst, pos, cap, line[k]);
                 }
-                if (allow_color_tags) pos = fmt_append_char(dst, pos, cap, '#', false);
+                pos = fmt_append_char(dst, pos, cap, base);
                 i = end + 2;
                 continue;
             }
@@ -240,11 +265,11 @@ static size_t emit_inline_md(const char *line,
             size_t end = i + 1;
             while (end < len && line[end] != '`') end++;
             if (end < len && end > i + 1) {
-                if (allow_color_tags) pos = fmt_append_str(dst, pos, cap, "#F97316 ");
+                pos = fmt_append_char(dst, pos, cap, VT_STRONG);
                 for (size_t k = i + 1; k < end; k++) {
-                    pos = fmt_append_char(dst, pos, cap, line[k], allow_color_tags);
+                    pos = fmt_append_char(dst, pos, cap, line[k]);
                 }
-                if (allow_color_tags) pos = fmt_append_char(dst, pos, cap, '#', false);
+                pos = fmt_append_char(dst, pos, cap, base);
                 i = end + 1;
                 continue;
             }
@@ -258,11 +283,11 @@ static size_t emit_inline_md(const char *line,
                 size_t rp = rb + 2;
                 while (rp < len && line[rp] != ')') rp++;
                 if (rp < len) {
-                    if (allow_color_tags) pos = fmt_append_str(dst, pos, cap, "#38BDF8 ");
+                    pos = fmt_append_char(dst, pos, cap, VT_STRONG);
                     for (size_t k = i + 1; k < rb; k++) {
-                        pos = fmt_append_char(dst, pos, cap, line[k], allow_color_tags);
+                        pos = fmt_append_char(dst, pos, cap, line[k]);
                     }
-                    if (allow_color_tags) pos = fmt_append_char(dst, pos, cap, '#', false);
+                    pos = fmt_append_char(dst, pos, cap, base);
                     i = rp + 1;
                     continue;
                 }
@@ -275,17 +300,26 @@ static size_t emit_inline_md(const char *line,
             while (end < len && line[end] != '*') end++;
             if (end < len && end > i + 1 && line[end - 1] != ' ') {
                 for (size_t k = i + 1; k < end; k++) {
-                    pos = fmt_append_char(dst, pos, cap, line[k], allow_color_tags);
+                    pos = fmt_append_char(dst, pos, cap, line[k]);
                 }
                 i = end + 1;
                 continue;
             }
         }
 
-        pos = fmt_append_char(dst, pos, cap, line[i], allow_color_tags);
+        pos = fmt_append_char(dst, pos, cap, line[i]);
         i++;
     }
     return pos;
+}
+
+/* Length of a leading "1. " / "12) " list number, or 0 */
+static size_t list_number_len(const char *s, size_t len)
+{
+    size_t d = 0;
+    while (d < len && d < 3 && s[d] >= '0' && s[d] <= '9') d++;
+    if (d == 0 || d + 1 >= len || (s[d] != '.' && s[d] != ')') || s[d + 1] != ' ') return 0;
+    return d + 2;
 }
 
 static bool is_hr_line(const char *s, size_t len)
@@ -299,7 +333,7 @@ static bool is_hr_line(const char *s, size_t len)
     return true;
 }
 
-static const char *format_markdown_for_lvgl(const char *src)
+static const char *format_markdown(const char *src)
 {
     if (!src) return "";
     if (!s_san_buf || !s_fmt_buf) return src;
@@ -340,7 +374,7 @@ static const char *format_markdown_for_lvgl(const char *src)
         /* Collapse consecutive blank lines */
         if (tlen == 0) {
             if (pos > 0 && blank_run == 0) {
-                pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, '\n', false);
+                pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, '\n');
                 blank_run = 1;
             }
             p = eol ? (eol + 1) : (p + strlen(p));
@@ -348,46 +382,65 @@ static const char *format_markdown_for_lvgl(const char *src)
         }
         blank_run = 0;
 
+        size_t num = list_number_len(t, tlen);
+        size_t h   = 0;
+        while (h < tlen && h < 6 && t[h] == '#') h++;
+
         if (in_code_block) {
-            pos = fmt_append_str(s_fmt_buf, pos, FMT_BUF_CAP, "#F97316 ");
+            pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, VT_STRONG);
             for (size_t k = 0; k < len; k++) {
-                pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, p[k], true);
+                pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, p[k]);
             }
-            pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, '#', false);
-        } else if (t[0] == '#') {
-            /* Headings (# / ## / ###) -> clean sky-blue section title */
-            size_t h = 0;
-            while (h < tlen && h < 6 && t[h] == '#') h++;
-            if (h < tlen && t[h] == ' ') {
-                while (h < tlen && t[h] == ' ') h++;
-                pos = fmt_append_str(s_fmt_buf, pos, FMT_BUF_CAP, "#38BDF8 ");
-                pos = emit_inline_md(t + h, tlen - h, s_fmt_buf, pos, FMT_BUF_CAP, false);
-                pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, '#', false);
-            } else {
-                pos = emit_inline_md(t, tlen, s_fmt_buf, pos, FMT_BUF_CAP, true);
-            }
+        } else if (h > 0 && h < tlen && t[h] == ' ') {
+            /* Headings (# / ## / ###) -> strong section title */
+            while (h < tlen && t[h] == ' ') h++;
+            pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, VT_STRONG);
+            pos = emit_inline_md(t + h, tlen - h, s_fmt_buf, pos, FMT_BUF_CAP, VT_STRONG);
         } else if (tlen >= 2 && (t[0] == '-' || t[0] == '*' || t[0] == '+') && t[1] == ' ') {
-            /* Markdown bullet -> real LVGL bullet dot */
+            /* Bullets: wrapped lines align with the text, not the dot */
             if (indent >= 2) pos = fmt_append_str(s_fmt_buf, pos, FMT_BUF_CAP, "  ");
             pos = fmt_append_str(s_fmt_buf, pos, FMT_BUF_CAP, LV_SYMBOL_BULLET " ");
-            pos = emit_inline_md(t + 2, tlen - 2, s_fmt_buf, pos, FMT_BUF_CAP, true);
+            pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, VT_HANG);
+            pos = emit_inline_md(t + 2, tlen - 2, s_fmt_buf, pos, FMT_BUF_CAP, VT_BODY);
+        } else if (num > 0) {
+            if (indent >= 2) pos = fmt_append_str(s_fmt_buf, pos, FMT_BUF_CAP, "  ");
+            pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, VT_DIM);
+            for (size_t k = 0; k < num; k++) {
+                pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, t[k]);
+            }
+            pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, VT_HANG);
+            pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, VT_BODY);
+            pos = emit_inline_md(t + num, tlen - num, s_fmt_buf, pos, FMT_BUF_CAP, VT_BODY);
+        } else if (s_stage == VORTEX_UI_STAGE_HITL && tlen > 6 && strncmp(t, "Tool: ", 6) == 0) {
+            /* Tool names are identifiers: shown bright and never parsed as Markdown */
+            pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, VT_DIM);
+            pos = fmt_append_str(s_fmt_buf, pos, FMT_BUF_CAP, "Tool: ");
+            pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, VT_HANG);
+            pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, VT_STRONG);
+            for (size_t k = 6; k < tlen; k++) {
+                pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, t[k]);
+            }
         } else if (tlen >= 2 && t[0] == '>' && t[1] == ' ') {
-            pos = fmt_append_str(s_fmt_buf, pos, FMT_BUF_CAP, "#94A3B8 ");
-            pos = emit_inline_md(t + 2, tlen - 2, s_fmt_buf, pos, FMT_BUF_CAP, false);
-            pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, '#', false);
+            pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, VT_DIM);
+            pos = emit_inline_md(t + 2, tlen - 2, s_fmt_buf, pos, FMT_BUF_CAP, VT_DIM);
         } else {
-            pos = emit_inline_md(t, tlen, s_fmt_buf, pos, FMT_BUF_CAP, true);
+            pos = emit_inline_md(t, tlen, s_fmt_buf, pos, FMT_BUF_CAP, VT_BODY);
         }
+        pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, VT_BODY);
 
         if (eol) {
-            pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, '\n', false);
+            pos = fmt_append_char(s_fmt_buf, pos, FMT_BUF_CAP, '\n');
             p = eol + 1;
         } else {
             break;
         }
     }
 
-    while (pos > 0 && s_fmt_buf[pos - 1] == '\n') pos--;
+    if (s_stage == VORTEX_UI_STAGE_HITL && strlen(src) >= PLAN_MAY_BE_CUT) {
+        pos = fmt_append_str(s_fmt_buf, pos, FMT_BUF_CAP, "\n\x03(The plan may be longer than shown here)");
+    }
+
+    while (pos > 0 && (s_fmt_buf[pos - 1] == '\n' || s_fmt_buf[pos - 1] == VT_BODY)) pos--;
     s_fmt_buf[pos] = '\0';
     return s_fmt_buf;
 }
@@ -397,18 +450,12 @@ static const char *format_markdown_for_lvgl(const char *src)
 static uint32_t stage_accent_color(vortex_ui_stage_t st)
 {
     switch (st) {
-    case VORTEX_UI_STAGE_READY:
-    case VORTEX_UI_STAGE_REPLY:        return COL_EMERALD;
     case VORTEX_UI_STAGE_LISTENING:
-    case VORTEX_UI_STAGE_TRANSCRIBING: return COL_CYAN;
-    case VORTEX_UI_STAGE_THINKING:
-    case VORTEX_UI_STAGE_STREAMING:
-    case VORTEX_UI_STAGE_EXECUTING:    return COL_EMBER;
     case VORTEX_UI_STAGE_HITL:         return COL_AMBER;
     case VORTEX_UI_STAGE_ERROR:
-    case VORTEX_UI_STAGE_OFFLINE:      return COL_CORAL;
+    case VORTEX_UI_STAGE_OFFLINE:      return COL_RED;
+    default:                           return COL_HI;
     }
-    return COL_CYAN;
 }
 
 static const char *stage_icon_glyph(vortex_ui_stage_t st)
@@ -445,6 +492,13 @@ static vortex_core_state_t map_stage_to_core_state(vortex_ui_stage_t st)
     }
 }
 
+static void set_ring_time(uint32_t ms)
+{
+    char buf[16];
+    snprintf(buf, sizeof(buf), "%" PRIu32 ".%" PRIu32 "s", ms / 1000u, (ms % 1000u) / 100u);
+    if (strcmp(lv_label_get_text(s_ring_time), buf) != 0) lv_label_set_text(s_ring_time, buf);
+}
+
 static void ui_anim_timer_cb(lv_timer_t *t)
 {
     (void)t;
@@ -463,132 +517,116 @@ static void ui_anim_timer_cb(lv_timer_t *t)
         lv_obj_set_style_bg_opa(s_status_dot, opa, 0);
     }
 
-    /* 3. Live 14-bar microphone spectrum while holding TALK */
-    if (s_stage == VORTEX_UI_STAGE_LISTENING && s_wave_layer) {
+    /* 3. Live microphone level and recording time while holding TALK */
+    if (s_stage == VORTEX_UI_STAGE_LISTENING && s_ring) {
         uint32_t elapsed_ms = 0;
         uint16_t lvl = vortex_audio_get_live_level(&elapsed_ms);
         vortex_core_set_audio_level(lvl);
 
-        static const uint8_t weights[WAVE_BAR_COUNT] = {
-            28, 42, 58, 72, 86, 96, 100, 100, 96, 86, 72, 58, 42, 28
-        };
-        for (int i = 0; i < WAVE_BAR_COUNT; i++) {
-            uint32_t phase_mod = (uint32_t)(((s_anim_tick + i * 3) % 7) * 8u);
-            uint32_t target = (lvl * weights[i]) / 100u;
-            if (lvl > 25) {
-                target = (target * (82u + phase_mod)) / 110u;
-            } else {
-                target = 55u + (((s_anim_tick + i * 2) % 6) * 20u);
-            }
-            if (target > 1000u) target = 1000u;
+        s_voice_level = (uint16_t)((s_voice_level + LV_MIN(lvl, 1000)) / 2);
+        uint32_t fill = LV_MIN(elapsed_ms * 1000u / VORTEX_AUDIO_MAX_RECORD_MS, 1000u);
+        vortex_ring_set_voice(s_ring, s_voice_level, (uint16_t)fill);
+        set_ring_time(elapsed_ms);
+    }
 
-            uint16_t sm = (uint16_t)((s_wave_smooth[i] * 5u + (uint16_t)(target / 10u) * 5u) / 10u);
-            if (sm > 100u) sm = 100u;
-            s_wave_smooth[i] = (uint8_t)sm;
-
-            lv_coord_t h = (lv_coord_t)(4 + (sm * 20) / 100);
-            if (s_wave_bars[i]) {
-                lv_obj_set_height(s_wave_bars[i], h);
-                lv_obj_set_style_bg_color(s_wave_bars[i],
-                    lv_color_hex((sm > 62) ? COL_EMBER : COL_CYAN), 0);
-            }
-        }
-
-        if (s_wave_time_lbl) {
-            uint32_t secs   = elapsed_ms / 1000u;
-            uint32_t tenths = (elapsed_ms % 1000u) / 100u;
-            lv_label_set_text_fmt(s_wave_time_lbl, "%" PRIu32 ".%" PRIu32 "s", secs, tenths);
-        }
-        if (s_wave_prog) {
-            int32_t pct = (int32_t)((elapsed_ms * 100u) / VORTEX_AUDIO_MAX_RECORD_MS);
-            if (pct > 100) pct = 100;
-            lv_bar_set_value(s_wave_prog, pct, LV_ANIM_OFF);
+    /* 4. Long plan: the ACT button means Approve here, so it scrolls by itself */
+    if (s_stage == VORTEX_UI_STAGE_HITL && s_reply_box &&
+        (int32_t)(lv_tick_get() - s_plan_next_ms) >= 0) {
+        lv_coord_t max_y = lv_obj_get_scroll_y(s_reply_box) + lv_obj_get_scroll_bottom(s_reply_box);
+        if (max_y > 2) {
+            bool at_end = (s_scroll_target >= max_y - 2);
+            s_scroll_target = at_end ? 0 : LV_MIN(s_scroll_target + TEXT_LINE_H, max_y);
+            lv_obj_scroll_to_y(s_reply_box, s_scroll_target, LV_ANIM_ON);
+            bool hold = at_end || s_scroll_target >= max_y - 2;
+            s_plan_next_ms = lv_tick_get() + (hold ? PLAN_HOLD_MS : PLAN_LINE_MS);
         }
     }
 
-    /* 4. Dual counter-rotating orbital loader */
-    if (s_loader_layer && !lv_obj_has_flag(s_loader_layer, LV_OBJ_FLAG_HIDDEN)) {
-        int16_t r1 = (int16_t)((s_anim_tick * 11) % 360);
-        int16_t r2 = (int16_t)((360 - ((s_anim_tick * 16) % 360)) % 360);
-        if (s_arc_outer) lv_arc_set_rotation(s_arc_outer, r1);
-        if (s_arc_inner) lv_arc_set_rotation(s_arc_inner, r2);
+    /* 5. Vortex Ring */
+    if (s_ring && !lv_obj_has_flag(s_status_layer, LV_OBJ_FLAG_HIDDEN)) {
+        vortex_ring_tick(s_ring, lv_tick_get());
     }
 }
 
-/* ── Dock styling ────────────────────────────────────────────────────────── */
+/* ── Key row styling ─────────────────────────────────────────────────────── */
 
-static void apply_dock_style(vortex_button_id_t id,
-                             const char *text,
-                             uint32_t bg,
-                             uint32_t border,
-                             uint32_t fg)
+typedef enum {
+    KEY_OFF = 0,    /* Button does nothing here: blank */
+    KEY_QUIET,      /* Available, secondary            */
+    KEY_MAIN,       /* Available, the expected action  */
+    KEY_FILLED,     /* Commits something: solid amber  */
+} key_kind_t;
+
+static void apply_key(vortex_button_id_t id, const char *text, key_kind_t kind)
 {
     if (!s_dock_btn[id] || !s_dock_lbl[id]) return;
 
-    if (s_btn_pressed[id]) {
-        lv_obj_set_y(s_dock_btn[id], 2);
-        lv_obj_set_style_bg_color(s_dock_btn[id], lv_color_hex(border), 0);
-        lv_obj_set_style_border_color(s_dock_btn[id], lv_color_hex(0xFFFFFF), 0);
-        lv_obj_set_style_text_color(s_dock_lbl[id], lv_color_hex(0xFFFFFF), 0);
-    } else {
-        lv_obj_set_y(s_dock_btn[id], 0);
-        lv_obj_set_style_bg_color(s_dock_btn[id], lv_color_hex(bg), 0);
-        lv_obj_set_style_border_color(s_dock_btn[id], lv_color_hex(border), 0);
-        lv_obj_set_style_text_color(s_dock_lbl[id], lv_color_hex(fg), 0);
+    uint32_t bg = COL_BG;
+    uint32_t fg = (kind == KEY_QUIET) ? COL_BODY : COL_HI;
+    if (kind == KEY_FILLED) {
+        bg = COL_AMBER;
+        fg = COL_BG;
     }
-    if (text) {
-        lv_label_set_text(s_dock_lbl[id], text);
+    if (s_btn_pressed[id] && kind != KEY_OFF) {
+        bg = (kind == KEY_FILLED) ? COL_HI : (id == VORTEX_BTN_TALK) ? COL_AMBER : COL_HI;
+        fg = COL_BG;
     }
+    lv_obj_set_style_bg_color(s_dock_btn[id], lv_color_hex(bg), 0);
+    lv_obj_set_style_text_color(s_dock_lbl[id], lv_color_hex(fg), 0);
+    lv_label_set_text(s_dock_lbl[id], (kind == KEY_OFF) ? "" : text);
 }
 
 static void update_dock_keys(void)
 {
     switch (s_stage) {
     case VORTEX_UI_STAGE_LISTENING:
-        apply_dock_style(VORTEX_BTN_TALK,   LV_SYMBOL_BULLET " Live",    0x0E2A3F, COL_CYAN,    COL_CYAN);
-        apply_dock_style(VORTEX_BTN_ACTION, LV_SYMBOL_MINUS,             0x121620, 0x1E2534,    0x334155);
-        apply_dock_style(VORTEX_BTN_CANCEL, LV_SYMBOL_CLOSE " Abort",    0x2B1418, COL_CORAL,   COL_CORAL);
+        apply_key(VORTEX_BTN_TALK,   "Live",                    KEY_MAIN);
+        apply_key(VORTEX_BTN_ACTION, "",                        KEY_OFF);
+        apply_key(VORTEX_BTN_CANCEL, "\u00D7 Abort",            KEY_QUIET);
         break;
 
     case VORTEX_UI_STAGE_TRANSCRIBING:
     case VORTEX_UI_STAGE_THINKING:
     case VORTEX_UI_STAGE_STREAMING:
     case VORTEX_UI_STAGE_EXECUTING:
-        apply_dock_style(VORTEX_BTN_TALK,   LV_SYMBOL_MINUS,             0x121620, 0x1E2534,    0x334155);
-        apply_dock_style(VORTEX_BTN_ACTION, LV_SYMBOL_MINUS,             0x121620, 0x1E2534,    0x334155);
-        apply_dock_style(VORTEX_BTN_CANCEL, LV_SYMBOL_CLOSE " Stop",     0x2B1418, COL_CORAL,   COL_CORAL);
+        apply_key(VORTEX_BTN_TALK,   "",                        KEY_OFF);
+        apply_key(VORTEX_BTN_ACTION, "",                        KEY_OFF);
+        apply_key(VORTEX_BTN_CANCEL, "\u00D7 Stop",             KEY_MAIN);
         break;
 
     case VORTEX_UI_STAGE_HITL:
-        apply_dock_style(VORTEX_BTN_TALK,   LV_SYMBOL_BULLET " Ask",     0x151B26, 0x273244,    0x94A3B8);
-        apply_dock_style(VORTEX_BTN_ACTION, LV_SYMBOL_OK " Approve",     0x0F2D24, COL_EMERALD, COL_EMERALD);
-        apply_dock_style(VORTEX_BTN_CANCEL, LV_SYMBOL_CLOSE " Deny",     0x2B1418, COL_CORAL,   COL_CORAL);
+        apply_key(VORTEX_BTN_TALK,   "Ask",                     KEY_QUIET);
+        apply_key(VORTEX_BTN_ACTION, "Approve",                 KEY_FILLED);
+        apply_key(VORTEX_BTN_CANCEL, "\u00D7 Deny",             KEY_MAIN);
         break;
 
     case VORTEX_UI_STAGE_OFFLINE:
-        apply_dock_style(VORTEX_BTN_TALK,   LV_SYMBOL_MINUS,             0x121620, 0x1E2534,    0x334155);
-        apply_dock_style(VORTEX_BTN_ACTION, s_overflows ? (LV_SYMBOL_DOWN " Scroll") : LV_SYMBOL_MINUS,
-                         0x121620, s_overflows ? COL_CYAN : 0x1E2534, s_overflows ? COL_CYAN : 0x334155);
-        apply_dock_style(VORTEX_BTN_CANCEL, LV_SYMBOL_REFRESH " Retry",  0x1B2230, COL_AMBER,   COL_AMBER);
+        apply_key(VORTEX_BTN_TALK,   "",                        KEY_OFF);
+        apply_key(VORTEX_BTN_ACTION, "\u2193 Scroll",           s_overflows ? KEY_QUIET : KEY_OFF);
+        apply_key(VORTEX_BTN_CANCEL, "Retry",                   KEY_MAIN);
         break;
 
     case VORTEX_UI_STAGE_READY:
     case VORTEX_UI_STAGE_REPLY:
     case VORTEX_UI_STAGE_ERROR:
-    default:
-        apply_dock_style(VORTEX_BTN_TALK,   LV_SYMBOL_BULLET " Talk",    0x132033, COL_CYAN_DEEP, COL_CYAN);
-        if (s_overflows) {
-            bool at_end = (s_reply_box &&
-                           s_scroll_target >= lv_obj_get_scroll_y(s_reply_box) + lv_obj_get_scroll_bottom(s_reply_box) - 2);
-            apply_dock_style(VORTEX_BTN_ACTION,
-                             at_end ? (LV_SYMBOL_UP " Top") : (LV_SYMBOL_DOWN " Scroll"),
-                             0x112436, COL_CYAN, COL_CYAN);
-        } else {
-            apply_dock_style(VORTEX_BTN_ACTION, LV_SYMBOL_MINUS,         0x121620, 0x1E2534,    0x334155);
-        }
-        apply_dock_style(VORTEX_BTN_CANCEL, LV_SYMBOL_PLUS " New Chat",  0x151B26, 0x2A364B,    0xCBD5E1);
+    default: {
+        bool at_end = (s_overflows && s_reply_box &&
+                       s_scroll_target >= lv_obj_get_scroll_y(s_reply_box) + lv_obj_get_scroll_bottom(s_reply_box) - 2);
+        apply_key(VORTEX_BTN_TALK,   "Talk",                    KEY_MAIN);
+        apply_key(VORTEX_BTN_ACTION, at_end ? "\u2191 Top" : "\u2193 Scroll",
+                  s_overflows ? KEY_QUIET : KEY_OFF);
+        apply_key(VORTEX_BTN_CANCEL, "+ New Chat",              KEY_QUIET);
         break;
     }
+    }
+}
+
+/* Page count is quiet text; a risk level is a solid amber tag */
+static void style_badge(bool tag)
+{
+    lv_obj_set_style_bg_opa(s_badge_pill, tag ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+    lv_obj_set_style_pad_hor(s_badge_pill, tag ? 6 : 0, 0);
+    lv_obj_set_style_text_color(s_badge_lbl, lv_color_hex(tag ? COL_BG : COL_DIM), 0);
 }
 
 static void update_page_badge(lv_coord_t target_y)
@@ -599,7 +637,7 @@ static void update_page_badge(lv_coord_t target_y)
     lv_obj_update_layout(s_reply_box);
     lv_coord_t box_h = lv_obj_get_height(s_reply_box);
     lv_coord_t max_y = lv_obj_get_scroll_y(s_reply_box) + lv_obj_get_scroll_bottom(s_reply_box);
-    lv_coord_t step  = (box_h > 20) ? (box_h - 18) : box_h;
+    lv_coord_t step  = (box_h > TEXT_LINE_H) ? (box_h - TEXT_LINE_H) : box_h;
 
     if (max_y <= 2 || step <= 0) {
         s_overflows = false;
@@ -614,13 +652,112 @@ static void update_page_badge(lv_coord_t target_y)
     if (cur_page > total_pages) cur_page = total_pages;
 
     lv_label_set_text_fmt(s_badge_lbl, "%d/%d", cur_page, total_pages);
-    lv_obj_set_style_bg_color(s_badge_pill, lv_color_hex(0x13263A), 0);
-    lv_obj_set_style_border_color(s_badge_pill, lv_color_hex(COL_CYAN_DEEP), 0);
-    lv_obj_set_style_text_color(s_badge_lbl, lv_color_hex(COL_CYAN), 0);
+    style_badge(false);
     lv_obj_clear_flag(s_badge_pill, LV_OBJ_FLAG_HIDDEN);
 }
 
 /* ── Construction ────────────────────────────────────────────────────────── */
+
+/* Bare container: no theme padding, border, background or scrolling */
+static lv_obj_t *make_box(lv_obj_t *parent, lv_coord_t x, lv_coord_t y, lv_coord_t w, lv_coord_t h)
+{
+    lv_obj_t *o = lv_obj_create(parent);
+    lv_obj_remove_style_all(o);
+    lv_obj_set_pos(o, x, y);
+    lv_obj_set_size(o, w, h);
+    lv_obj_clear_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+    return o;
+}
+
+static lv_obj_t *make_rect(lv_obj_t *parent, lv_coord_t x, lv_coord_t y, lv_coord_t w, lv_coord_t h, uint32_t col)
+{
+    lv_obj_t *o = make_box(parent, x, y, w, h);
+    lv_obj_set_style_bg_color(o, lv_color_hex(col), 0);
+    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+    return o;
+}
+
+static lv_obj_t *make_label(lv_obj_t *parent, const lv_font_t *font, uint32_t col, const char *text)
+{
+    lv_obj_t *l = lv_label_create(parent);
+    lv_obj_set_style_text_font(l, font, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(col), 0);
+    lv_label_set_text(l, text);
+    return l;
+}
+
+/* Seconds left to approve, as a ruler that empties from the right */
+static void ruler_draw_cb(lv_event_t *e)
+{
+    const lv_area_t *box = &lv_event_get_target(e)->coords;
+    lv_draw_ctx_t   *d   = lv_event_get_draw_ctx(e);
+    lv_draw_rect_dsc_t rd;
+    lv_draw_rect_dsc_init(&rd);
+    for (int i = 0; i < RULER_MARKS; i++) {
+        lv_coord_t x = box->x1 + 3 + i * 5;
+        lv_area_t  m = { x, (i % 15 == 0) ? box->y1 : box->y1 + 3, x + 1, box->y2 };
+        rd.bg_color = lv_color_hex(i < s_hitl_left ? COL_AMBER : COL_LINE);
+        lv_draw_rect(d, &rd, &m);
+    }
+}
+
+static void set_ruler(uint8_t left)
+{
+    if (left == s_hitl_left) return;
+    s_hitl_left = left;
+    lv_obj_invalidate(s_hitl_ruler);
+}
+
+static bool is_ring_stage(vortex_ui_stage_t st)
+{
+    return st != VORTEX_UI_STAGE_STREAMING && st != VORTEX_UI_STAGE_REPLY && st != VORTEX_UI_STAGE_HITL;
+}
+
+static vortex_ring_mode_t ring_mode_for(vortex_ui_stage_t st)
+{
+    switch (st) {
+    case VORTEX_UI_STAGE_READY:        return VORTEX_RING_IDLE;
+    case VORTEX_UI_STAGE_LISTENING:    return VORTEX_RING_VOICE;
+    case VORTEX_UI_STAGE_TRANSCRIBING: return VORTEX_RING_RIPPLE;
+    case VORTEX_UI_STAGE_EXECUTING:    return VORTEX_RING_RUN;
+    case VORTEX_UI_STAGE_ERROR:        return VORTEX_RING_ERROR;
+    case VORTEX_UI_STAGE_OFFLINE:      return VORTEX_RING_OFFLINE;
+    default:                           return VORTEX_RING_SWEEP;
+    }
+}
+
+/*
+ * Title and text beside the ring, centred as one group. Returns false when the
+ * text does not fit (long backend errors); the caller then uses the reading view.
+ */
+static bool set_status_text(const char *title, const char *body)
+{
+    sanitize_utf8_for_font(body, s_san_buf, SAN_BUF_CAP);
+
+    /* One-glyph ellipsis, so "..." can never be split across two lines */
+    size_t n = strlen(s_san_buf);
+    if (n > 3 && strcmp(s_san_buf + n - 3, "...") == 0) strcpy(s_san_buf + n - 3, "\u2026");
+
+    const lv_coord_t space = TEXT_LINE_H - lv_font_get_line_height(&vx_font_text_15);
+    lv_point_t ts, bs;
+    lv_txt_get_size(&ts, title, &vx_font_title_22, 0, 0, STATUS_W, LV_TEXT_FLAG_NONE);
+    lv_txt_get_size(&bs, s_san_buf, &vx_font_text_15, 0, space, STATUS_W, LV_TEXT_FLAG_NONE);
+    lv_coord_t total = ts.y + 6 + bs.y;
+    if (total > MAIN_H) return false;
+
+    lv_label_set_text(s_status_title, title);
+    lv_label_set_text(s_status_body, s_san_buf);
+    lv_obj_set_y(s_status_title, (MAIN_H - total) / 2);
+    lv_obj_set_y(s_status_body, (MAIN_H - total) / 2 + ts.y + 6);
+    return true;
+}
+
+static void place_net_status(void)
+{
+    lv_obj_align(s_net_lbl, LV_ALIGN_TOP_RIGHT, -8, 3);
+    lv_obj_update_layout(s_net_lbl);
+    lv_obj_align_to(s_net_icon, s_net_lbl, LV_ALIGN_OUT_LEFT_MID, -6, 0);
+}
 
 void vortex_ui_init(void)
 {
@@ -634,291 +771,116 @@ void vortex_ui_init(void)
     if (!lvgl_port_lock(0)) return;
 
     lv_obj_t *scr = lv_scr_act();
-    lv_obj_set_style_bg_color(scr, lv_color_hex(COL_BG_CANVAS), LV_PART_MAIN);
+    lv_obj_set_style_bg_color(scr, lv_color_hex(COL_BG), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
-    /* ── 1. Top status bar (y=0..24) ─────────────────────────────────────── */
-    lv_obj_t *topbar = lv_obj_create(scr);
-    lv_obj_set_size(topbar, UI_W, 24);
-    lv_obj_set_pos(topbar, 0, 0);
-    lv_obj_set_style_bg_color(topbar, lv_color_hex(COL_BG_TOPBAR), 0);
-    lv_obj_set_style_border_width(topbar, 0, 0);
-    lv_obj_set_style_radius(topbar, 0, 0);
-    lv_obj_set_style_pad_all(topbar, 0, 0);
-    lv_obj_clear_flag(topbar, LV_OBJ_FLAG_SCROLLABLE);
-
-    s_status_dot = lv_obj_create(topbar);
-    lv_obj_set_size(s_status_dot, 8, 8);
-    lv_obj_set_pos(s_status_dot, 12, 8);
+    /* ── 1. Top status bar (y=0..22) ─────────────────────────────────────── */
+    s_status_dot = make_rect(scr, 8, 8, 6, 6, COL_HI);
     lv_obj_set_style_radius(s_status_dot, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(s_status_dot, lv_color_hex(COL_EMBER), 0);
-    lv_obj_set_style_border_width(s_status_dot, 0, 0);
 
-    lv_obj_t *brand = lv_label_create(topbar);
-    lv_label_set_text(brand, "Vortex One");
-    lv_obj_set_style_text_font(brand, &lv_font_montserrat_14, 0);
-    lv_obj_set_style_text_color(brand, lv_color_hex(COL_TEXT_PRIMARY), 0);
-    lv_obj_set_pos(brand, 25, 4);
+    lv_obj_t *brand = make_label(scr, &vx_font_label_13, COL_HI, "Vortex One");
+    lv_obj_set_pos(brand, 20, 3);
 
-    s_net_pill = lv_obj_create(topbar);
-    lv_obj_set_size(s_net_pill, 78, 18);
-    lv_obj_align(s_net_pill, LV_ALIGN_RIGHT_MID, -10, 0);
-    lv_obj_set_style_bg_color(s_net_pill, lv_color_hex(0x161E2E), 0);
-    lv_obj_set_style_border_color(s_net_pill, lv_color_hex(COL_AMBER), 0);
-    lv_obj_set_style_border_width(s_net_pill, 1, 0);
-    lv_obj_set_style_radius(s_net_pill, 9, 0);
-    lv_obj_set_style_pad_all(s_net_pill, 0, 0);
-    lv_obj_clear_flag(s_net_pill, LV_OBJ_FLAG_SCROLLABLE);
+    s_net_icon = make_label(scr, &lv_font_montserrat_12, COL_DIM, LV_SYMBOL_WIFI);
+    s_net_lbl  = make_label(scr, &vx_font_mono_12, COL_DIM, "SYNC");
+    place_net_status();
 
-    s_net_lbl = lv_label_create(s_net_pill);
-    lv_label_set_text(s_net_lbl, LV_SYMBOL_WIFI " SYNC");
-    lv_obj_set_style_text_font(s_net_lbl, &lv_font_montserrat_12, 0);
-    lv_obj_set_style_text_color(s_net_lbl, lv_color_hex(COL_AMBER), 0);
-    lv_obj_center(s_net_lbl);
+    make_rect(scr, 0, 22, UI_W, 1, COL_LINE);
 
-    /* ── 2. Adaptive Prompt / Live Audio Header (y=27..61, w=300, h=34) ──── */
-    s_prompt_card = lv_obj_create(scr);
-    lv_obj_set_size(s_prompt_card, 300, 34);
-    lv_obj_set_pos(s_prompt_card, 10, 27);
-    lv_obj_set_style_bg_color(s_prompt_card, lv_color_hex(COL_BG_CARD), 0);
-    lv_obj_set_style_border_color(s_prompt_card, lv_color_hex(COL_BORDER_DIM), 0);
-    lv_obj_set_style_border_width(s_prompt_card, 1, 0);
-    lv_obj_set_style_radius(s_prompt_card, 9, 0);
-    lv_obj_set_style_pad_all(s_prompt_card, 0, 0);
-    lv_obj_clear_flag(s_prompt_card, LV_OBJ_FLAG_SCROLLABLE);
+    /* ── 2. Prompt line (y=23..47) ───────────────────────────────────────── */
+    s_prompt_layer = make_box(scr, 0, 23, UI_W, 24);
 
-    s_prompt_layer = lv_obj_create(s_prompt_card);
-    lv_obj_set_size(s_prompt_layer, 298, 32);
-    lv_obj_set_pos(s_prompt_layer, 0, 0);
-    lv_obj_set_style_bg_opa(s_prompt_layer, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(s_prompt_layer, 0, 0);
-    lv_obj_set_style_pad_all(s_prompt_layer, 0, 0);
-    lv_obj_clear_flag(s_prompt_layer, LV_OBJ_FLAG_SCROLLABLE);
+    s_prompt_accent = make_rect(s_prompt_layer, 8, 6, 2, 12, COL_HI);
 
-    s_prompt_accent = lv_obj_create(s_prompt_layer);
-    lv_obj_set_size(s_prompt_accent, 3, 18);
-    lv_obj_set_pos(s_prompt_accent, 9, 7);
-    lv_obj_set_style_bg_color(s_prompt_accent, lv_color_hex(COL_CYAN), 0);
-    lv_obj_set_style_border_width(s_prompt_accent, 0, 0);
-    lv_obj_set_style_radius(s_prompt_accent, 2, 0);
-
-    s_prompt_lbl = lv_label_create(s_prompt_layer);
-    lv_obj_set_size(s_prompt_lbl, 272, 24);
+    s_prompt_lbl = make_label(s_prompt_layer, &vx_font_label_13, COL_DIM,
+                              "Hold TALK on the left to ask anything");
+    lv_obj_set_size(s_prompt_lbl, 294, lv_font_get_line_height(&vx_font_label_13));
     lv_obj_set_pos(s_prompt_lbl, 18, 4);
     lv_label_set_long_mode(s_prompt_lbl, LV_LABEL_LONG_DOT);
-    lv_label_set_text(s_prompt_lbl, "Hold TALK on the left to ask anything");
-    lv_obj_set_style_text_font(s_prompt_lbl, &lv_font_montserrat_12, 0);
-    lv_obj_set_style_text_color(s_prompt_lbl, lv_color_hex(0x93C5FD), 0);
 
-    s_wave_layer = lv_obj_create(s_prompt_card);
-    lv_obj_set_size(s_wave_layer, 298, 32);
-    lv_obj_set_pos(s_wave_layer, 0, 0);
-    lv_obj_set_style_bg_opa(s_wave_layer, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(s_wave_layer, 0, 0);
-    lv_obj_set_style_pad_all(s_wave_layer, 0, 0);
-    lv_obj_clear_flag(s_wave_layer, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(s_wave_layer, LV_OBJ_FLAG_HIDDEN);
+    /* ── 3. Main area (y=48..210, header 20 + reading area 140) ──────────── */
+    s_stage_card = make_box(scr, 8, 48, 304, MAIN_H);
 
-    lv_obj_t *rec_lbl = lv_label_create(s_wave_layer);
-    lv_label_set_text(rec_lbl, LV_SYMBOL_BULLET " REC");
-    lv_obj_set_style_text_font(rec_lbl, &lv_font_montserrat_12, 0);
-    lv_obj_set_style_text_color(rec_lbl, lv_color_hex(COL_CORAL), 0);
-    lv_obj_set_pos(rec_lbl, 10, 7);
+    s_stage_icon = make_label(s_stage_card, &lv_font_montserrat_12, COL_HI, LV_SYMBOL_WIFI);
+    lv_obj_set_pos(s_stage_icon, 0, 2);
 
-    s_wave_time_lbl = lv_label_create(s_wave_layer);
-    lv_label_set_text(s_wave_time_lbl, "0.0s");
-    lv_obj_set_style_text_font(s_wave_time_lbl, &lv_font_montserrat_12, 0);
-    lv_obj_set_style_text_color(s_wave_time_lbl, lv_color_hex(COL_CYAN), 0);
-    lv_obj_set_pos(s_wave_time_lbl, 58, 7);
+    s_stage_lbl = make_label(s_stage_card, &vx_font_text_15, COL_HI, "Connecting");
+    lv_obj_set_pos(s_stage_lbl, 20, 1);
 
-    for (int i = 0; i < WAVE_BAR_COUNT; i++) {
-        lv_obj_t *bar = lv_obj_create(s_wave_layer);
-        lv_obj_set_size(bar, 8, 6);
-        lv_obj_align(bar, LV_ALIGN_LEFT_MID, 100 + i * 14, -1);
-        lv_obj_set_style_bg_color(bar, lv_color_hex(COL_CYAN), 0);
-        lv_obj_set_style_border_width(bar, 0, 0);
-        lv_obj_set_style_radius(bar, 3, 0);
-        s_wave_bars[i] = bar;
-    }
-
-    s_wave_prog = lv_bar_create(s_wave_layer);
-    lv_obj_set_size(s_wave_prog, 284, 2);
-    lv_obj_align(s_wave_prog, LV_ALIGN_BOTTOM_MID, 0, -2);
-    lv_bar_set_range(s_wave_prog, 0, 100);
-    lv_bar_set_value(s_wave_prog, 0, LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(s_wave_prog, lv_color_hex(0x1C2536), LV_PART_MAIN);
-    lv_obj_set_style_bg_color(s_wave_prog, lv_color_hex(COL_CYAN), LV_PART_INDICATOR);
-
-    /* ── 3. Main Stage Card (y=65..204, w=300, h=139, inner=280x121) ─────── */
-    s_stage_card = lv_obj_create(scr);
-    lv_obj_set_size(s_stage_card, 300, 139);
-    lv_obj_set_pos(s_stage_card, 10, 65);
-    lv_obj_set_style_bg_color(s_stage_card, lv_color_hex(COL_BG_CARD), 0);
-    lv_obj_set_style_border_color(s_stage_card, lv_color_hex(COL_BORDER_DIM), 0);
-    lv_obj_set_style_border_width(s_stage_card, 1, 0);
-    lv_obj_set_style_radius(s_stage_card, 12, 0);
-    lv_obj_set_style_pad_all(s_stage_card, 9, 0);
-    lv_obj_clear_flag(s_stage_card, LV_OBJ_FLAG_SCROLLABLE);
-
-    s_stage_icon = lv_label_create(s_stage_card);
-    lv_label_set_text(s_stage_icon, LV_SYMBOL_WIFI);
-    lv_obj_set_style_text_font(s_stage_icon, &lv_font_montserrat_14, 0);
-    lv_obj_set_style_text_color(s_stage_icon, lv_color_hex(COL_AMBER), 0);
-    lv_obj_set_pos(s_stage_icon, 0, 0);
-
-    s_stage_lbl = lv_label_create(s_stage_card);
-    lv_label_set_text(s_stage_lbl, "Connecting");
-    lv_obj_set_style_text_font(s_stage_lbl, &lv_font_montserrat_14, 0);
-    lv_obj_set_style_text_color(s_stage_lbl, lv_color_hex(COL_AMBER), 0);
-    lv_obj_set_pos(s_stage_lbl, 20, -1);
-
-    s_badge_pill = lv_obj_create(s_stage_card);
-    lv_obj_set_size(s_badge_pill, 62, 18);
-    lv_obj_align(s_badge_pill, LV_ALIGN_TOP_RIGHT, 0, -1);
-    lv_obj_set_style_bg_color(s_badge_pill, lv_color_hex(0x13263A), 0);
-    lv_obj_set_style_border_color(s_badge_pill, lv_color_hex(COL_CYAN_DEEP), 0);
-    lv_obj_set_style_border_width(s_badge_pill, 1, 0);
-    lv_obj_set_style_radius(s_badge_pill, 9, 0);
-    lv_obj_set_style_pad_all(s_badge_pill, 0, 0);
-    lv_obj_clear_flag(s_badge_pill, LV_OBJ_FLAG_SCROLLABLE);
+    s_badge_pill = make_rect(s_stage_card, 0, 0, LV_SIZE_CONTENT, 17, COL_AMBER);
+    lv_obj_align(s_badge_pill, LV_ALIGN_TOP_RIGHT, 0, 1);
     lv_obj_add_flag(s_badge_pill, LV_OBJ_FLAG_HIDDEN);
 
-    s_badge_lbl = lv_label_create(s_badge_pill);
-    lv_label_set_text(s_badge_lbl, "1/1");
-    lv_obj_set_style_text_font(s_badge_lbl, &lv_font_montserrat_12, 0);
-    lv_obj_set_style_text_color(s_badge_lbl, lv_color_hex(COL_CYAN), 0);
-    lv_obj_center(s_badge_lbl);
+    s_badge_lbl = make_label(s_badge_pill, &vx_font_mono_12, COL_DIM, "1/1");
+    lv_obj_align(s_badge_lbl, LV_ALIGN_LEFT_MID, 0, 0);
 
-    /* Side-by-side landscape orbital loader */
-    s_loader_layer = lv_obj_create(s_stage_card);
-    lv_obj_set_size(s_loader_layer, 280, 92);
-    lv_obj_set_pos(s_loader_layer, 0, 22);
-    lv_obj_set_style_bg_opa(s_loader_layer, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(s_loader_layer, 0, 0);
-    lv_obj_set_style_pad_all(s_loader_layer, 0, 0);
-    lv_obj_clear_flag(s_loader_layer, LV_OBJ_FLAG_SCROLLABLE);
+    /* Status screens: ring + title + text */
+    s_status_layer = make_box(s_stage_card, 0, 0, 304, MAIN_H);
 
-    s_arc_outer = lv_arc_create(s_loader_layer);
-    lv_obj_set_size(s_arc_outer, 66, 66);
-    lv_obj_align(s_arc_outer, LV_ALIGN_LEFT_MID, 14, 0);
-    lv_arc_set_bg_angles(s_arc_outer, 0, 360);
-    lv_arc_set_angles(s_arc_outer, 0, 250);
-    lv_obj_remove_style(s_arc_outer, NULL, LV_PART_KNOB);
-    lv_obj_clear_flag(s_arc_outer, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_arc_color(s_arc_outer, lv_color_hex(0x1B2230), LV_PART_MAIN);
-    lv_obj_set_style_arc_width(s_arc_outer, 4, LV_PART_MAIN);
-    lv_obj_set_style_arc_color(s_arc_outer, lv_color_hex(COL_EMBER), LV_PART_INDICATOR);
-    lv_obj_set_style_arc_width(s_arc_outer, 4, LV_PART_INDICATOR);
+    s_ring = vortex_ring_create(s_status_layer, RING_SIZE);
+    if (s_ring) {
+        lv_obj_set_pos(s_ring, -2, (MAIN_H - RING_SIZE) / 2);
+        s_ring_time = make_label(s_ring, &vx_font_timer_20, COL_HI, "0.0s");
+        lv_obj_center(s_ring_time);
+        lv_obj_add_flag(s_ring_time, LV_OBJ_FLAG_HIDDEN);
+    }
 
-    s_arc_inner = lv_arc_create(s_loader_layer);
-    lv_obj_set_size(s_arc_inner, 44, 44);
-    lv_obj_align(s_arc_inner, LV_ALIGN_LEFT_MID, 25, 0);
-    lv_arc_set_bg_angles(s_arc_inner, 0, 360);
-    lv_arc_set_angles(s_arc_inner, 0, 190);
-    lv_obj_remove_style(s_arc_inner, NULL, LV_PART_KNOB);
-    lv_obj_clear_flag(s_arc_inner, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_arc_color(s_arc_inner, lv_color_hex(0x161B26), LV_PART_MAIN);
-    lv_obj_set_style_arc_width(s_arc_inner, 3, LV_PART_MAIN);
-    lv_obj_set_style_arc_color(s_arc_inner, lv_color_hex(COL_CYAN), LV_PART_INDICATOR);
-    lv_obj_set_style_arc_width(s_arc_inner, 3, LV_PART_INDICATOR);
+    s_status_title = make_label(s_status_layer, &vx_font_title_22, COL_HI, "");
+    lv_obj_set_width(s_status_title, STATUS_W);
+    lv_label_set_long_mode(s_status_title, LV_LABEL_LONG_WRAP);
+    lv_obj_set_x(s_status_title, STATUS_X);
 
-    s_loader_glyph = lv_label_create(s_loader_layer);
-    lv_label_set_text(s_loader_glyph, LV_SYMBOL_WIFI);
-    lv_obj_set_style_text_font(s_loader_glyph, &lv_font_montserrat_16, 0);
-    lv_obj_set_style_text_color(s_loader_glyph, lv_color_hex(COL_TEXT_PRIMARY), 0);
-    lv_obj_align(s_loader_glyph, LV_ALIGN_LEFT_MID, 38, 0);
+    s_status_body = make_label(s_status_layer, &vx_font_text_15, COL_BODY, "");
+    lv_obj_set_width(s_status_body, STATUS_W);
+    lv_label_set_long_mode(s_status_body, LV_LABEL_LONG_WRAP);
+    lv_obj_set_style_text_line_space(s_status_body,
+        TEXT_LINE_H - lv_font_get_line_height(&vx_font_text_15), 0);
+    lv_obj_set_x(s_status_body, STATUS_X);
+    if (s_ring && s_san_buf) {
+        set_status_text("Connecting", "Joining Wi-Fi & backend...");
+        vortex_ring_set_mode(s_ring, VORTEX_RING_SWEEP);
+        lv_obj_add_flag(s_stage_icon, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_stage_lbl, LV_OBJ_FLAG_HIDDEN);
+    }
 
-    s_loader_title = lv_label_create(s_loader_layer);
-    lv_label_set_text(s_loader_title, "Connecting");
-    lv_obj_set_style_text_font(s_loader_title, &lv_font_montserrat_16, 0);
-    lv_obj_set_style_text_color(s_loader_title, lv_color_hex(COL_TEXT_PRIMARY), 0);
-    lv_obj_set_pos(s_loader_title, 96, 22);
-
-    s_loader_sub = lv_label_create(s_loader_layer);
-    lv_obj_set_width(s_loader_sub, 180);
-    lv_label_set_long_mode(s_loader_sub, LV_LABEL_LONG_WRAP);
-    lv_label_set_text(s_loader_sub, "Joining Wi-Fi & backend...");
-    lv_obj_set_style_text_font(s_loader_sub, &lv_font_montserrat_12, 0);
-    lv_obj_set_style_text_color(s_loader_sub, lv_color_hex(0x94A3B8), 0);
-    lv_obj_set_pos(s_loader_sub, 96, 46);
-
-    /* Scrollable reply / HITL viewport (full clean height 96 px; shrinks cleanly for HITL) */
-    s_reply_box = lv_obj_create(s_stage_card);
-    lv_obj_set_size(s_reply_box, 280, 96);
-    lv_obj_set_pos(s_reply_box, 0, 22);
-    lv_obj_set_style_bg_opa(s_reply_box, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(s_reply_box, 0, 0);
-    lv_obj_set_style_pad_all(s_reply_box, 0, 0);
+    /* Scrollable reply / HITL viewport: whole text lines only */
+    s_reply_box = make_box(s_stage_card, 0, 22, 304, READ_H);
+    lv_obj_add_flag(s_reply_box, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scrollbar_mode(s_reply_box, LV_SCROLLBAR_MODE_AUTO);
-    lv_obj_set_style_width(s_reply_box, 3, LV_PART_SCROLLBAR);
-    lv_obj_set_style_bg_color(s_reply_box, lv_color_hex(COL_CYAN), LV_PART_SCROLLBAR);
-    lv_obj_set_style_bg_opa(s_reply_box, LV_OPA_60, LV_PART_SCROLLBAR);
+    lv_obj_set_style_width(s_reply_box, 2, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(s_reply_box, lv_color_hex(COL_DIM), LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(s_reply_box, LV_OPA_COVER, LV_PART_SCROLLBAR);
     lv_obj_add_flag(s_reply_box, LV_OBJ_FLAG_HIDDEN);
 
-    s_detail_lbl = lv_label_create(s_reply_box);
-    lv_obj_set_width(s_detail_lbl, 272);
-    lv_label_set_long_mode(s_detail_lbl, LV_LABEL_LONG_WRAP);
-    lv_label_set_recolor(s_detail_lbl, true);
-    lv_label_set_text(s_detail_lbl, "");
-    lv_obj_set_style_text_font(s_detail_lbl, &lv_font_montserrat_12, 0);
-    lv_obj_set_style_text_color(s_detail_lbl, lv_color_hex(COL_TEXT_BODY), 0);
-    lv_obj_set_style_text_line_space(s_detail_lbl, 4, 0);
-
-    s_hint_lbl = lv_label_create(s_stage_card);
-    lv_label_set_text(s_hint_lbl, "");
-    lv_obj_set_style_text_font(s_hint_lbl, &lv_font_montserrat_12, 0);
-    lv_obj_set_style_text_color(s_hint_lbl, lv_color_hex(COL_AMBER), 0);
-    lv_obj_set_pos(s_hint_lbl, 0, 99);
-    lv_obj_add_flag(s_hint_lbl, LV_OBJ_FLAG_HIDDEN);
-
-    s_hitl_bar = lv_bar_create(s_stage_card);
-    lv_obj_set_size(s_hitl_bar, 280, 3);
-    lv_obj_set_pos(s_hitl_bar, 0, 116);
-    lv_bar_set_range(s_hitl_bar, 0, 100);
-    lv_bar_set_value(s_hitl_bar, 100, LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(s_hitl_bar, lv_color_hex(0x251F14), LV_PART_MAIN);
-    lv_obj_set_style_bg_color(s_hitl_bar, lv_color_hex(COL_AMBER), LV_PART_INDICATOR);
-    lv_obj_add_flag(s_hitl_bar, LV_OBJ_FLAG_HIDDEN);
-
-    /* ── 4. Wide Bottom Contextual Keycap Dock (y=208..236, w=300) ───────── */
-    lv_obj_t *dock = lv_obj_create(scr);
-    lv_obj_set_size(dock, 300, 28);
-    lv_obj_set_pos(dock, 10, 208);
-    lv_obj_set_style_bg_opa(dock, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(dock, 0, 0);
-    lv_obj_set_style_pad_all(dock, 0, 0);
-    lv_obj_clear_flag(dock, LV_OBJ_FLAG_SCROLLABLE);
-
-    static const struct {
-        vortex_button_id_t id;
-        int                x;
-    } dock_defs[3] = {
-        { VORTEX_BTN_TALK,   0   },
-        { VORTEX_BTN_ACTION, 103 },
-        { VORTEX_BTN_CANCEL, 206 },
+    const vortex_text_style_t text_style = {
+        .regular = &vx_font_text_15,
+        .strong  = &vx_font_strong_15,
+        .body    = lv_color_hex(COL_BODY),
+        .bright  = lv_color_hex(COL_HI),
+        .dim     = lv_color_hex(COL_DIM),
+        .line_h  = TEXT_LINE_H,
     };
+    s_detail_txt = vortex_text_create(s_reply_box, 298, FMT_BUF_CAP, &text_style);
 
-    for (int i = 0; i < 3; i++) {
-        vortex_button_id_t id = dock_defs[i].id;
-        lv_obj_t *btn = lv_obj_create(dock);
-        lv_obj_set_size(btn, 94, 26);
-        lv_obj_set_pos(btn, dock_defs[i].x, 0);
-        lv_obj_set_style_bg_color(btn, lv_color_hex(0x151B26), 0);
-        lv_obj_set_style_border_color(btn, lv_color_hex(0x273244), 0);
-        lv_obj_set_style_border_width(btn, 1, 0);
-        lv_obj_set_style_radius(btn, 8, 0);
-        lv_obj_set_style_pad_all(btn, 0, 0);
-        lv_obj_clear_flag(btn, LV_OBJ_FLAG_SCROLLABLE);
+    s_hitl_ruler = make_box(s_stage_card, 0, 147, 304, 9);
+    lv_obj_add_event_cb(s_hitl_ruler, ruler_draw_cb, LV_EVENT_DRAW_MAIN, NULL);
+    lv_obj_add_flag(s_hitl_ruler, LV_OBJ_FLAG_HIDDEN);
 
-        lv_obj_t *lbl = lv_label_create(btn);
-        lv_label_set_text(lbl, "");
-        lv_obj_set_style_text_font(lbl, &lv_font_montserrat_12, 0);
-        lv_obj_set_style_text_color(lbl, lv_color_hex(0xCBD5E1), 0);
-        lv_obj_center(lbl);
+    /* ── 4. Key row (y=211..239), one cell above each physical button ────── */
+    make_rect(scr, 0, 211, UI_W, 1, COL_LINE);
 
-        s_dock_btn[id] = btn;
-        s_dock_lbl[id] = lbl;
+    static const vortex_button_id_t key_order[VORTEX_BTN_COUNT] = {
+        VORTEX_BTN_TALK, VORTEX_BTN_ACTION, VORTEX_BTN_CANCEL,
+    };
+    for (int i = 0; i < VORTEX_BTN_COUNT; i++) {
+        vortex_button_id_t id = key_order[i];
+        s_dock_btn[id] = make_rect(scr, i * 107, 212, 106, 28, COL_BG);
+        s_dock_lbl[id] = make_label(s_dock_btn[id], &vx_font_label_13, COL_HI, "");
+        lv_obj_center(s_dock_lbl[id]);
+        if (i > 0) {
+            make_rect(scr, i * 107 - 1, 212, 1, 28, COL_LINE);
+        }
     }
 
     update_dock_keys();
@@ -944,24 +906,27 @@ void vortex_ui_set_boot_status(const vortex_core_boot_status_t *status)
 
 void vortex_ui_set_net_state(bool online, const char *badge_text)
 {
-    if (!s_net_pill || !s_net_lbl || !lvgl_port_lock(50)) return;
-    uint32_t col = online ? COL_EMERALD : COL_CORAL;
-    lv_obj_set_style_border_color(s_net_pill, lv_color_hex(col), 0);
+    if (!s_net_icon || !s_net_lbl || !lvgl_port_lock(UI_LOCK_MS)) return;
+    const char *text = badge_text ? badge_text : (online ? "ON" : "OFF");
+    /* SYNC / AUTH are normal start-up steps, so only OFF is shown as a fault */
+    uint32_t col = online ? COL_HI : (strcmp(text, "OFF") == 0) ? COL_RED : COL_DIM;
+    lv_obj_set_style_text_color(s_net_icon, lv_color_hex(col), 0);
     lv_obj_set_style_text_color(s_net_lbl, lv_color_hex(col), 0);
-    lv_label_set_text_fmt(s_net_lbl, LV_SYMBOL_WIFI " %s",
-                          badge_text ? badge_text : (online ? "ON" : "OFF"));
+    lv_label_set_text(s_net_lbl, text);
+    place_net_status();
     lvgl_port_unlock();
 }
 
 void vortex_ui_set_prompt(const char *prompt_text)
 {
-    if (!s_prompt_lbl || !prompt_text || !lvgl_port_lock(50)) return;
+    if (!s_prompt_lbl || !prompt_text || !lvgl_port_lock(UI_LOCK_MS)) return;
     if (s_san_buf) {
         sanitize_utf8_for_font(prompt_text, s_san_buf, SAN_BUF_CAP);
         lv_label_set_text(s_prompt_lbl, s_san_buf);
     } else {
         lv_label_set_text(s_prompt_lbl, prompt_text);
     }
+    lv_obj_set_style_text_color(s_prompt_lbl, lv_color_hex(COL_BODY), 0);
     lvgl_port_unlock();
 }
 
@@ -972,7 +937,7 @@ void vortex_ui_set_stage(vortex_ui_stage_t stage,
                          const char *hint,
                          bool scroll_bottom)
 {
-    if (!s_stage_card || !lvgl_port_lock(50)) return;
+    if (!s_stage_card || !lvgl_port_lock(UI_LOCK_MS)) return;
 
     s_stage = stage;
     if (!vortex_core_is_boot_active()) {
@@ -983,11 +948,6 @@ void vortex_ui_set_stage(vortex_ui_stage_t stage,
     if (s_status_dot) {
         lv_obj_set_style_bg_color(s_status_dot, lv_color_hex(accent), 0);
     }
-    lv_obj_set_style_border_color(s_stage_card,
-        lv_color_hex((stage == VORTEX_UI_STAGE_HITL ||
-                      stage == VORTEX_UI_STAGE_LISTENING ||
-                      stage == VORTEX_UI_STAGE_ERROR) ? accent : COL_BORDER_DIM), 0);
-
     if (s_stage_icon) {
         lv_label_set_text(s_stage_icon, stage_icon_glyph(stage));
         lv_obj_set_style_text_color(s_stage_icon, lv_color_hex(accent), 0);
@@ -997,56 +957,54 @@ void vortex_ui_set_stage(vortex_ui_stage_t stage,
         lv_obj_set_style_text_color(s_stage_lbl, lv_color_hex(accent), 0);
     }
 
-    /* Toggle Top Prompt vs Live Audio Waveform */
+    /* The last question is not shown while a new one is being recorded */
     bool listening = (stage == VORTEX_UI_STAGE_LISTENING);
-    if (s_prompt_card) {
-        lv_obj_set_style_border_color(s_prompt_card,
-            lv_color_hex(listening ? COL_CYAN : COL_BORDER_DIM), 0);
-    }
     if (listening) {
         lv_obj_add_flag(s_prompt_layer, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_clear_flag(s_wave_layer, LV_OBJ_FLAG_HIDDEN);
     } else {
-        lv_obj_add_flag(s_wave_layer, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(s_prompt_layer, LV_OBJ_FLAG_HIDDEN);
         if (s_prompt_accent) {
             lv_obj_set_style_bg_color(s_prompt_accent, lv_color_hex(accent), 0);
         }
     }
 
-    /* Toggle Orbital Loader vs Scrollable Text */
-    bool show_loader = (stage == VORTEX_UI_STAGE_TRANSCRIBING ||
-                        stage == VORTEX_UI_STAGE_THINKING ||
-                        stage == VORTEX_UI_STAGE_EXECUTING);
-    bool is_hitl     = (stage == VORTEX_UI_STAGE_HITL);
+    /* Ring status screen, or header + reading area */
+    bool is_hitl   = (stage == VORTEX_UI_STAGE_HITL);
+    bool show_ring = is_ring_stage(stage) && s_ring && s_san_buf && title && body &&
+                     set_status_text(title, body);
 
-    if (show_loader) {
+    if (show_ring) {
+        lv_obj_add_flag(s_stage_icon, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_stage_lbl, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_reply_box, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_clear_flag(s_loader_layer, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(s_status_layer, LV_OBJ_FLAG_HIDDEN);
         s_overflows = false;
         lv_obj_add_flag(s_badge_pill, LV_OBJ_FLAG_HIDDEN);
 
-        if (s_loader_glyph) {
-            lv_label_set_text(s_loader_glyph, stage_icon_glyph(stage));
-            lv_obj_set_style_text_color(s_loader_glyph, lv_color_hex(accent), 0);
-        }
-        if (s_arc_outer) {
-            lv_obj_set_style_arc_color(s_arc_outer, lv_color_hex(accent), LV_PART_INDICATOR);
-        }
-        if (s_loader_title && title) {
-            lv_label_set_text(s_loader_title, title);
-        }
-        if (s_loader_sub && body) {
-            lv_label_set_text(s_loader_sub, body);
+        /* Nothing to scroll behind the ring, so ACT stays inactive here */
+        if (s_detail_txt) vortex_text_set(s_detail_txt, "");
+        lv_obj_scroll_to_y(s_reply_box, 0, LV_ANIM_OFF);
+        s_scroll_target = 0;
+
+        vortex_ring_set_mode(s_ring, ring_mode_for(stage));
+        lv_obj_set_style_text_color(s_status_title, lv_color_hex(accent), 0);
+        if (listening) {
+            s_voice_level = 0;
+            set_ring_time(0);
+            lv_obj_clear_flag(s_ring_time, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(s_ring_time, LV_OBJ_FLAG_HIDDEN);
         }
     } else {
-        lv_obj_add_flag(s_loader_layer, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_status_layer, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(s_stage_icon, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(s_stage_lbl, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(s_reply_box, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_set_height(s_reply_box, is_hitl ? 74 : 96);
+        lv_obj_set_height(s_reply_box, is_hitl ? READ_H_HITL : READ_H);
 
-        if (body && s_detail_lbl) {
-            const char *formatted = format_markdown_for_lvgl(body);
-            lv_label_set_text(s_detail_lbl, formatted);
+        if (body && s_detail_txt) {
+            vortex_text_set(s_detail_txt, format_markdown(body));
+            s_plan_next_ms = lv_tick_get() + PLAN_HOLD_MS;
             lv_obj_update_layout(s_reply_box);
             if (scroll_bottom) {
                 lv_obj_scroll_to_y(s_reply_box, LV_COORD_MAX, LV_ANIM_OFF);
@@ -1063,27 +1021,19 @@ void vortex_ui_set_stage(vortex_ui_stage_t stage,
 
     if (badge && badge[0] && s_badge_pill && s_badge_lbl) {
         lv_label_set_text(s_badge_lbl, badge);
-        lv_obj_set_style_bg_color(s_badge_pill, lv_color_hex(0x2B2110), 0);
-        lv_obj_set_style_border_color(s_badge_pill, lv_color_hex(accent), 0);
-        lv_obj_set_style_text_color(s_badge_lbl, lv_color_hex(accent), 0);
+        style_badge(true);
         lv_obj_clear_flag(s_badge_pill, LV_OBJ_FLAG_HIDDEN);
     }
 
-    /* Only show hint & countdown bar during HITL (no text overlap in normal view) */
-    if (s_hint_lbl) {
-        if (is_hitl && hint && hint[0]) {
-            lv_label_set_text(s_hint_lbl, hint);
-            lv_obj_clear_flag(s_hint_lbl, LV_OBJ_FLAG_HIDDEN);
-        } else {
-            lv_obj_add_flag(s_hint_lbl, LV_OBJ_FLAG_HIDDEN);
-        }
-    }
-    if (s_hitl_bar) {
+    /* The key row already names every action, so the hint text is not repeated */
+    (void)hint;
+
+    if (s_hitl_ruler) {
         if (is_hitl) {
-            lv_bar_set_value(s_hitl_bar, 100, LV_ANIM_OFF);
-            lv_obj_clear_flag(s_hitl_bar, LV_OBJ_FLAG_HIDDEN);
+            set_ruler(RULER_MARKS);
+            lv_obj_clear_flag(s_hitl_ruler, LV_OBJ_FLAG_HIDDEN);
         } else {
-            lv_obj_add_flag(s_hitl_bar, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(s_hitl_ruler, LV_OBJ_FLAG_HIDDEN);
         }
     }
 
@@ -1093,19 +1043,17 @@ void vortex_ui_set_stage(vortex_ui_stage_t stage,
 
 void vortex_ui_set_hitl_countdown(uint32_t total_ms, uint32_t remaining_ms)
 {
-    if (!s_hitl_bar || total_ms == 0 || !lvgl_port_lock(50)) return;
+    if (!s_hitl_ruler || total_ms == 0 || !lvgl_port_lock(UI_LOCK_MS)) return;
     if (s_stage == VORTEX_UI_STAGE_HITL) {
-        int32_t pct = (int32_t)((remaining_ms * 100u) / total_ms);
-        if (pct < 0) pct = 0;
-        if (pct > 100) pct = 100;
-        lv_bar_set_value(s_hitl_bar, pct, LV_ANIM_ON);
+        uint32_t left = (remaining_ms * RULER_MARKS + total_ms - 1) / total_ms;
+        set_ruler((uint8_t)LV_MIN(left, RULER_MARKS));
     }
     lvgl_port_unlock();
 }
 
 bool vortex_ui_scroll_next(void)
 {
-    if (!s_reply_box || !lvgl_port_lock(50)) return false;
+    if (!s_reply_box || !lvgl_port_lock(UI_LOCK_MS)) return false;
 
     lv_obj_update_layout(s_reply_box);
     lv_coord_t cur_y  = lv_obj_get_scroll_y(s_reply_box);
@@ -1121,7 +1069,7 @@ bool vortex_ui_scroll_next(void)
     if (s_scroll_target >= max_y - 2) {
         s_scroll_target = 0;
     } else {
-        lv_coord_t step = (box_h > 20) ? (box_h - 18) : box_h;
+        lv_coord_t step = (box_h > TEXT_LINE_H) ? (box_h - TEXT_LINE_H) : box_h;
         s_scroll_target += step;
         if (s_scroll_target > max_y) {
             s_scroll_target = max_y;
@@ -1138,7 +1086,7 @@ bool vortex_ui_scroll_next(void)
 
 void vortex_ui_set_button_pressed(vortex_button_id_t id, bool pressed)
 {
-    if (id >= VORTEX_BTN_COUNT || !lvgl_port_lock(50)) return;
+    if (id >= VORTEX_BTN_COUNT || !lvgl_port_lock(UI_LOCK_MS)) return;
     s_btn_pressed[id] = pressed;
     update_dock_keys();
     lvgl_port_unlock();
