@@ -1,8 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback, FormEvent } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { useState, useEffect, useRef, FormEvent } from "react";
 import {
   AlertCircle,
   ArrowUp,
@@ -12,38 +10,48 @@ import {
   Globe,
   Mail,
   MessageCircle,
-  MessageSquare,
-  PanelLeftClose,
   PanelLeftOpen,
-  Plus,
   ShieldAlert,
+  Square,
   Terminal,
   X,
 } from "lucide-react";
+import { AssistantMessage } from "@/components/AssistantMessage";
+import { Sidebar } from "@/components/Sidebar";
+import { VortexMark } from "@/components/VortexMark";
+import {
+  ApiError,
+  clearToken,
+  createConversation,
+  deleteConversation,
+  extractMemories,
+  hasToken,
+  listConversations,
+  loadChat,
+  login,
+  renameConversation,
+  stopChat,
+  streamApproval,
+  streamMessage,
+  type Conversation,
+  type Interrupt,
+  type Message,
+  type Step,
+  type StreamEvent,
+} from "@/lib/api";
 import styles from "./page.module.css";
 
-const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const POLL_MS = 2000;
+const STOPPED_NOTE = "*Stopped before finishing.*";
 
-// ==========================================================
-// Types
-// ==========================================================
+// The conversation on screen. A new object per visit, so work started
+// during an earlier visit can tell that it is no longer being looked at.
+type View = { id: string | null };
 
-type Message = {
-  role: "user" | "assistant";
-  content: string;
-};
+// The assistant turn in progress.
+type LiveTurn = { content: string; steps: Step[]; label: string };
 
-type Conversation = {
-  id: string;
-  title: string;
-  created_at: string;
-};
-
-type Interrupt = {
-  risk_level: string;
-  plan: string[];
-  planned_tools: string[];
-};
+type Phase = "idle" | "loading" | "running";
 
 // ==========================================================
 // Static Capabilities & Starters (True to AgentVortex tools)
@@ -88,57 +96,6 @@ const STARTER_PROMPTS = [
   "Browse https://news.ycombinator.com and summarize the top 5 stories",
 ] as const;
 
-// ==========================================================
-// Brand Mark (Flat geometric vortex aperture, no glow/gradient)
-// ==========================================================
-
-function VortexMark({ size = 18 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 3a9 9 0 0 1 6.36 15.36" />
-      <path d="M21 12a9 9 0 0 1-15.36 6.36" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
-  );
-}
-
-// ==========================================================
-// Auth Helpers
-// ==========================================================
-
-function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem("agent_token");
-}
-
-function setToken(token: string) {
-  localStorage.setItem("agent_token", token);
-}
-
-function clearToken() {
-  localStorage.removeItem("agent_token");
-}
-
-function authHeaders(): Record<string, string> {
-  const token = getToken();
-  if (!token) return { "Content-Type": "application/json" };
-  return {
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${token}`,
-  };
-}
-
 function formatRiskLabel(level?: string): string {
   const normalized = (level || "low").toLowerCase();
   if (normalized === "high") return "High risk";
@@ -166,96 +123,47 @@ export default function Home() {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [stopping, setStopping] = useState(false);
   const [interrupt, setInterrupt] = useState<Interrupt | null>(null);
-  const [streamingContent, setStreamingContent] = useState("");
+  const [live, setLive] = useState<LiveTurn | null>(null);
 
+  const viewRef = useRef<View>({ id: null });
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
-  const prevConvoRef = useRef<string | null>(null);
 
   // ----------------------------------------------------------
   // Auto-scroll
   // ----------------------------------------------------------
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, streamingContent, interrupt]);
+  }, [messages, live, interrupt]);
 
   // ----------------------------------------------------------
   // Check existing auth on mount
   // ----------------------------------------------------------
   useEffect(() => {
     const checkAuth = async () => {
-      const token = getToken();
-      if (!token) {
-        try {
-          const res = await fetch(`${API}/api/conversations`);
-          if (res.ok) {
-            setAuthenticated(true);
-          }
-        } catch {
-          // Backend not reachable
-        }
-        setAuthChecking(false);
-        return;
-      }
-
       try {
-        const res = await fetch(`${API}/api/conversations`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (res.ok) {
-          setAuthenticated(true);
-        } else {
-          clearToken();
-        }
-      } catch {
-        // Backend not reachable
+        setConversations(await listConversations());
+        setAuthenticated(true);
+      } catch (err) {
+        // Anything else means the backend is not reachable
+        if (err instanceof ApiError && hasToken()) clearToken();
       }
       setAuthChecking(false);
     };
     checkAuth();
   }, []);
 
-  // ----------------------------------------------------------
-  // Load conversations after auth
-  // ----------------------------------------------------------
-  const fetchConversations = useCallback(async () => {
+  const refreshConversations = async () => {
     try {
-      const res = await fetch(`${API}/api/conversations`, {
-        headers: authHeaders(),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setConversations(data);
-      }
+      setConversations(await listConversations());
     } catch (err) {
       console.error("Failed to fetch conversations", err);
     }
-  }, []);
-
-  useEffect(() => {
-    if (!authenticated) return;
-    let active = true;
-    const loadConversations = async () => {
-      try {
-        const res = await fetch(`${API}/api/conversations`, {
-          headers: authHeaders(),
-        });
-        if (res.ok && active) {
-          const data = await res.json();
-          setConversations(data);
-        }
-      } catch (err) {
-        console.error("Failed to fetch conversations", err);
-      }
-    };
-    loadConversations();
-    return () => {
-      active = false;
-    };
-  }, [authenticated]);
+  };
 
   // ----------------------------------------------------------
   // Login
@@ -264,18 +172,9 @@ export default function Home() {
     e.preventDefault();
     setAuthError("");
     try {
-      const res = await fetch(`${API}/api/auth`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        if (data.token) {
-          setToken(data.token);
-        }
+      if (await login(password)) {
         setAuthenticated(true);
+        refreshConversations();
       } else {
         setAuthError("Incorrect password");
       }
@@ -285,99 +184,225 @@ export default function Home() {
   };
 
   // ----------------------------------------------------------
-  // Memory extraction on conversation switch
+  // Moving between conversations
   // ----------------------------------------------------------
-  const extractMemories = async (convoId: string) => {
-    try {
-      await fetch(`${API}/api/conversations/${convoId}/memories`, {
-        method: "POST",
-        headers: authHeaders(),
-      });
-    } catch {
-      // Silent fail — memory extraction is best-effort
-    }
-  };
-
-  // ----------------------------------------------------------
-  // Create new conversation
-  // ----------------------------------------------------------
-  const createConversationRecord = useCallback(async (): Promise<string | null> => {
-    if (prevConvoRef.current) {
-      extractMemories(prevConvoRef.current);
-    }
-
-    try {
-      const res = await fetch(`${API}/api/conversations`, {
-        method: "POST",
-        headers: authHeaders(),
-      });
-      if (!res.ok) return null;
-      const data = await res.json();
-      setConversationId(data.id);
-      prevConvoRef.current = data.id;
-      fetchConversations();
-      return data.id;
-    } catch (err) {
-      console.error("Failed to create conversation", err);
-      return null;
-    }
-  }, [fetchConversations]);
-
-  const startNewConversation = async () => {
-    const id = await createConversationRecord();
-    if (!id) return;
+  const openView = (id: string | null): View => {
+    const view: View = { id };
+    viewRef.current = view;
+    setConversationId(id);
     setMessages([]);
     setInterrupt(null);
-    setStreamingContent("");
+    setLive(null);
+    setStopping(false);
+    setPhase("idle");
+    return view;
+  };
 
+  // Best effort: remember what was learned in the conversation being left.
+  // A conversation still running is picked up the next time it is left.
+  const rememberCurrent = () => {
+    const { id } = viewRef.current;
+    if (id && phase !== "running") extractMemories(id).catch(() => {});
+  };
+
+  const startNewConversation = async () => {
+    try {
+      const id = await createConversation();
+      rememberCurrent();
+      openView(id);
+      refreshConversations();
+    } catch (err) {
+      console.error("Failed to create conversation", err);
+      return;
+    }
     if (window.innerWidth <= 768) setMobileDrawerOpen(false);
     textareaRef.current?.focus();
   };
 
-  // ----------------------------------------------------------
-  // Select existing conversation
-  // ----------------------------------------------------------
   const selectConversation = async (id: string) => {
-    if (prevConvoRef.current && prevConvoRef.current !== id) {
-      extractMemories(prevConvoRef.current);
-    }
-
-    setConversationId(id);
-    prevConvoRef.current = id;
-    setMessages([]);
-    setInterrupt(null);
-    setStreamingContent("");
-    setLoading(true);
-
     if (window.innerWidth <= 768) setMobileDrawerOpen(false);
+    if (id === viewRef.current.id) return;
 
+    rememberCurrent();
+    const view = openView(id);
+    setPhase("loading");
     try {
-      const res = await fetch(`${API}/api/chat/${id}`, {
-        headers: authHeaders(),
-      });
-      const data = await res.json();
-      setMessages(data.messages || []);
-      if (data.interrupt) {
-        setInterrupt(data.interrupt);
-      }
+      await syncChat(view);
     } catch (err) {
       console.error("Failed to load history", err);
-    } finally {
-      setLoading(false);
+      if (viewRef.current !== view) return;
+      setPhase("idle");
+      setLive(null);
+      addReply("Error: Could not load this thread.");
+    }
+  };
+
+  const handleRename = async (id: string, title: string) => {
+    const saved = await renameConversation(id, title);
+    setConversations((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, title: saved } : c))
+    );
+  };
+
+  const handleDelete = async (id: string) => {
+    await deleteConversation(id);
+    setConversations((prev) => prev.filter((c) => c.id !== id));
+    if (viewRef.current.id === id) openView(null);
+  };
+
+  // ----------------------------------------------------------
+  // Showing the state of a conversation
+  // ----------------------------------------------------------
+  const addReply = (content: string, steps: Step[] = []) => {
+    setMessages((prev) => [...prev, { role: "assistant", content, steps }]);
+  };
+
+  // Load the conversation from the server. If it is still running (started
+  // before a reload, or in another tab), keep checking until it finishes.
+  const syncChat = async (view: View) => {
+    let wasRunning = false;
+    while (view.id) {
+      const chat = await loadChat(view.id);
+      if (viewRef.current !== view) return;
+
+      const last = chat.messages.at(-1);
+      const current = chat.running && last?.role === "assistant" ? last : null;
+      setMessages(current ? chat.messages.slice(0, -1) : chat.messages);
+      setInterrupt(chat.interrupt);
+      setLive(
+        chat.running
+          ? {
+              content: current?.content ?? "",
+              steps: current?.steps ?? [],
+              label: "Working",
+            }
+          : null
+      );
+      setPhase(chat.running ? "running" : "idle");
+
+      if (!chat.running) {
+        setStopping(false);
+        if (wasRunning) refreshConversations();
+        return;
+      }
+      wasRunning = true;
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+      if (viewRef.current !== view) return;
+    }
+  };
+
+  // Show a run as it streams in. Returns false if it could not be followed.
+  const followRun = async (
+    view: View,
+    id: string,
+    events: AsyncGenerator<StreamEvent>,
+    label: string
+  ): Promise<boolean> => {
+    let content = "";
+    let steps: Step[] = [];
+    let finished = false;
+
+    const show = () => setLive({ content, steps, label: steps.length ? "Working" : label });
+
+    const finish = (note: string, unfinished: Step["status"] = "stopped") => {
+      finished = true;
+      setLive(null);
+      setPhase("idle");
+      setStopping(false);
+      const text = [content, note].filter(Boolean).join("\n\n");
+      if (text || steps.length) {
+        addReply(
+          text,
+          steps.map((s) => (s.status === "running" ? { ...s, status: unfinished } : s))
+        );
+      }
+    };
+
+    setPhase("running");
+    show();
+
+    try {
+      for await (const event of events) {
+        if (event.type === "title") {
+          setConversations((prev) =>
+            prev.map((c) => (c.id === id ? { ...c, title: event.content } : c))
+          );
+          continue;
+        }
+        if (finished || viewRef.current !== view) continue;
+
+        switch (event.type) {
+          case "token":
+            content += event.content;
+            show();
+            break;
+          case "tool":
+            steps = [
+              ...steps,
+              { id: event.id, name: event.name, detail: event.detail, status: "running" },
+            ];
+            show();
+            break;
+          case "tool_end":
+            steps = steps.map((s) =>
+              s.id === event.id
+                ? { ...s, status: event.ok ? "done" : "error", file: event.file }
+                : s
+            );
+            show();
+            break;
+          case "interrupt":
+            finish("");
+            setInterrupt({
+              risk_level: event.risk_level,
+              plan: event.plan,
+              planned_tools: event.planned_tools,
+            });
+            break;
+          case "done":
+            finish(content ? "" : event.content);
+            break;
+          case "stopped":
+            finish(STOPPED_NOTE);
+            break;
+          case "error":
+            finish(`Error: ${event.content}`, "error");
+            break;
+        }
+      }
+      if (finished || viewRef.current !== view) return true;
+    } catch (err) {
+      if (finished || viewRef.current !== view) return true;
+      if (err instanceof ApiError && err.status !== 409) {
+        finish(`Error: ${err.message}`, "error");
+        return false;
+      }
+    }
+
+    // The connection dropped, or the chat changed elsewhere. The run itself
+    // carries on, so catch up from the server.
+    try {
+      await syncChat(view);
+      return true;
+    } catch {
+      if (viewRef.current === view) {
+        finish("Connection error. Check that the backend service is running.", "error");
+      }
+      return false;
     }
   };
 
   // ----------------------------------------------------------
-  // Send message (SSE streaming)
+  // Send, approve, stop
   // ----------------------------------------------------------
-  const sendMessage = useCallback(async () => {
-    if (!input.trim() || loading || interrupt !== null) return;
+  const sendMessage = async () => {
+    const text = input.trim();
+    if (!text || phase !== "idle" || interrupt !== null) return;
 
-    const userMsg = input.trim();
+    const view = viewRef.current;
     setInput("");
-    setMessages((prev) => [...prev, { role: "user", content: userMsg }]);
-    setLoading(true);
-    setStreamingContent("");
+    setMessages((prev) => [...prev, { role: "user", content: text }]);
+    setPhase("running");
 
     if (
       textareaRef.current &&
@@ -387,149 +412,58 @@ export default function Home() {
       textareaRef.current.style.height = "auto";
     }
 
-    let activeConvoId = conversationId;
-    if (!activeConvoId) {
-      activeConvoId = await createConversationRecord();
-      if (!activeConvoId) {
-        setMessages((prev) => [
-          ...prev,
-          { role: "assistant", content: "Could not start conversation thread." },
-        ]);
-        setLoading(false);
+    let id = view.id;
+    if (!id) {
+      try {
+        id = await createConversation();
+      } catch {
+        if (viewRef.current === view) {
+          setPhase("idle");
+          addReply("Could not start conversation thread.");
+        }
         return;
       }
+      refreshConversations();
+      if (viewRef.current === view) {
+        view.id = id;
+        setConversationId(id);
+      }
     }
 
-    try {
-      const headers = authHeaders();
-      const res = await fetch(`${API}/api/chat/${activeConvoId}/stream`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ message: userMsg }),
-      });
-
-      if (!res.ok || !res.body) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      let accumulated = "";
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
-          if (!line.startsWith("data: ")) continue;
-          const raw = line.slice(6).trim();
-          if (!raw) continue;
-
-          try {
-            const event = JSON.parse(raw);
-
-            if (event.type === "token") {
-              accumulated += event.content;
-              setStreamingContent(accumulated);
-            } else if (event.type === "interrupt") {
-              setStreamingContent("");
-              setInterrupt({
-                risk_level: event.risk_level,
-                plan: event.plan,
-                planned_tools: event.planned_tools,
-              });
-            } else if (event.type === "done") {
-              const finalContent = event.content || accumulated;
-              setStreamingContent("");
-              setMessages((prev) => [
-                ...prev,
-                { role: "assistant", content: finalContent },
-              ]);
-            } else if (event.type === "title") {
-              const targetId = activeConvoId;
-              setConversations((prev) =>
-                prev.map((c) =>
-                  c.id === targetId ? { ...c, title: event.content } : c
-                )
-              );
-            } else if (event.type === "error") {
-              setStreamingContent("");
-              setMessages((prev) => [
-                ...prev,
-                { role: "assistant", content: `Error: ${event.content}` },
-              ]);
-            }
-          } catch {
-            // Skip malformed JSON
-          }
-        }
-      }
-    } catch {
-      setStreamingContent("");
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "assistant",
-          content: "Connection error. Check that the backend service is running.",
-        },
-      ]);
-    } finally {
-      setLoading(false);
-    }
-  }, [input, conversationId, loading, interrupt, createConversationRecord]);
+    await followRun(view, id, streamMessage(id, text), "Planning execution");
+  };
 
   const handleComposerSubmit = (e: FormEvent) => {
     e.preventDefault();
     sendMessage();
   };
 
-  // ----------------------------------------------------------
-  // Handle approval
-  // ----------------------------------------------------------
   const handleApprove = async (approved: boolean) => {
-    if (!conversationId) return;
+    const view = viewRef.current;
+    if (!view.id || !interrupt) return;
 
+    const request = interrupt;
     setInterrupt(null);
-    setLoading(true);
+    const followed = await followRun(
+      view,
+      view.id,
+      streamApproval(view.id, approved),
+      approved ? "Starting the approved plan" : "Cancelling the plan"
+    );
+    // It may never have reached the server, so let the user answer again.
+    if (!followed && viewRef.current === view) setInterrupt(request);
+  };
 
+  const handleStop = async () => {
+    const view = viewRef.current;
+    if (!view.id) return;
+    setStopping(true);
     try {
-      const res = await fetch(`${API}/api/approve/${conversationId}`, {
-        method: "POST",
-        headers: authHeaders(),
-        body: JSON.stringify({ approved }),
-      });
-
-      const data = await res.json();
-
-      if (data.status === "success") {
-        setMessages((prev) => [
-          ...prev,
-          { role: "assistant", content: data.message },
-        ]);
-      } else if (data.status === "interrupt") {
-        setInterrupt({
-          risk_level: data.risk_level,
-          plan: data.plan,
-          planned_tools: data.planned_tools,
-        });
-      } else if (data.status === "error") {
-        setMessages((prev) => [
-          ...prev,
-          { role: "assistant", content: `Error: ${data.error}` },
-        ]);
-      }
-    } catch {
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: "Connection error." },
-      ]);
-    } finally {
-      setLoading(false);
+      await stopChat(view.id);
+      // The run's own stream (or syncChat) shows the result.
+    } catch (err) {
+      console.error("Failed to stop", err);
+      if (viewRef.current === view) setStopping(false);
     }
   };
 
@@ -663,84 +597,23 @@ export default function Home() {
         />
       )}
 
-      {/* ===== SIDEBAR ===== */}
-      <aside
-        aria-label="Conversations"
-        className={`${styles.sidebar} ${
-          desktopSidebarOpen ? "" : styles.sidebarClosed
-        } ${mobileDrawerOpen ? "" : styles.sidebarMobileClosed}`}
-      >
-        <div className={styles.sidebarHeader}>
-          <div className={styles.brandLockup}>
-            <span className={styles.brandMark}>
-              <VortexMark size={18} />
-            </span>
-            <span className={styles.sidebarLogo}>AgentVortex</span>
-          </div>
-          <button
-            type="button"
-            className={styles.iconButton}
-            onClick={() => {
-              if (window.innerWidth <= 768) {
-                setMobileDrawerOpen(false);
-              } else {
-                setDesktopSidebarOpen(false);
-              }
-            }}
-            aria-label="Close sidebar"
-          >
-            <PanelLeftClose size={16} strokeWidth={1.5} aria-hidden="true" />
-          </button>
-        </div>
-
-        <div className={styles.sidebarControls}>
-          <button
-            type="button"
-            className={styles.newChatBtn}
-            onClick={startNewConversation}
-          >
-            <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
-            <span>New thread</span>
-          </button>
-        </div>
-
-        <div className={styles.sidebarSectionHeader}>
-          <span className={styles.sidebarSectionLabel}>Threads</span>
-          <span className={styles.sidebarCount}>{conversations.length}</span>
-        </div>
-
-        <nav aria-label="Conversation history" className={styles.conversationNav}>
-          <div className={styles.conversationList}>
-            {conversations.map((convo) => {
-              const isActive = conversationId === convo.id;
-              return (
-                <button
-                  type="button"
-                  key={convo.id}
-                  className={`${styles.conversationItem} ${
-                    isActive ? styles.conversationActive : ""
-                  }`}
-                  onClick={() => selectConversation(convo.id)}
-                  aria-current={isActive ? "page" : undefined}
-                >
-                  <span className={styles.conversationIconBox} aria-hidden="true">
-                    {isActive ? (
-                      <span className={styles.activeDot} />
-                    ) : (
-                      <MessageSquare size={16} strokeWidth={1.5} />
-                    )}
-                  </span>
-                  <span className={styles.conversationTitle}>{convo.title}</span>
-                </button>
-              );
-            })}
-
-            {conversations.length === 0 && (
-              <p className={styles.noConversations}>No threads recorded</p>
-            )}
-          </div>
-        </nav>
-      </aside>
+      <Sidebar
+        desktopOpen={desktopSidebarOpen}
+        mobileOpen={mobileDrawerOpen}
+        conversations={conversations}
+        activeId={conversationId}
+        onClose={() => {
+          if (window.innerWidth <= 768) {
+            setMobileDrawerOpen(false);
+          } else {
+            setDesktopSidebarOpen(false);
+          }
+        }}
+        onNew={startNewConversation}
+        onSelect={selectConversation}
+        onRename={handleRename}
+        onDelete={handleDelete}
+      />
 
       {/* ===== MAIN WORKSPACE ===== */}
       <main id="main-content" className={styles.main}>
@@ -777,7 +650,7 @@ export default function Home() {
               className={`${styles.statusDot} ${
                 interrupt
                   ? styles.statusDotPending
-                  : loading
+                  : phase === "running"
                     ? styles.statusDotBusy
                     : ""
               }`}
@@ -786,9 +659,11 @@ export default function Home() {
             <span>
               {interrupt
                 ? "Clearance pending"
-                : loading
+                : phase === "running"
                   ? "Executing"
-                  : "Ready"}
+                  : phase === "loading"
+                    ? "Loading"
+                    : "Ready"}
             </span>
           </div>
         </header>
@@ -853,7 +728,7 @@ export default function Home() {
                 </section>
               )}
 
-              {conversationId && messages.length === 0 && !loading && (
+              {conversationId && messages.length === 0 && phase === "idle" && !interrupt && (
                 <div className={styles.emptyThreadState}>
                   <h2 className={styles.emptyThreadTitle}>Empty thread</h2>
                   <p className={styles.emptyThreadSubtitle}>
@@ -862,74 +737,30 @@ export default function Home() {
                 </div>
               )}
 
-              {messages.map((msg, idx) => (
-                <div
-                  key={idx}
-                  className={`${styles.messageWrapper} ${
-                    msg.role === "user"
-                      ? styles.wrapperUser
-                      : styles.wrapperAssistant
-                  }`}
-                >
-                  {msg.role === "user" ? (
+              {messages.map((msg, idx) =>
+                msg.role === "user" ? (
+                  <div
+                    key={idx}
+                    className={`${styles.messageWrapper} ${styles.wrapperUser}`}
+                  >
                     <div className={styles.userBubble}>{msg.content}</div>
-                  ) : (
-                    <>
-                      <div className={styles.assistantMeta}>
-                        <span className={styles.brandMark}>
-                          <VortexMark size={16} />
-                        </span>
-                        <span>AgentVortex</span>
-                      </div>
-                      <div className={styles.assistantBody}>
-                        <div className={styles.markdownBody}>
-                          <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                            {msg.content}
-                          </ReactMarkdown>
-                        </div>
-                      </div>
-                    </>
-                  )}
-                </div>
-              ))}
-
-              {/* Streaming response */}
-              {streamingContent && (
-                <div
-                  className={`${styles.messageWrapper} ${styles.wrapperAssistant}`}
-                >
-                  <div className={styles.assistantMeta}>
-                    <span className={styles.brandMark}>
-                      <VortexMark size={16} />
-                    </span>
-                    <span>AgentVortex</span>
                   </div>
-                  <div className={styles.assistantBody}>
-                    <div className={styles.markdownBody}>
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {streamingContent}
-                      </ReactMarkdown>
-                    </div>
-                    <span className={styles.streamingCaret} aria-hidden="true" />
-                  </div>
-                </div>
+                ) : (
+                  <AssistantMessage
+                    key={idx}
+                    content={msg.content}
+                    steps={msg.steps}
+                  />
+                )
               )}
 
-              {/* Planning / Running indicator */}
-              {loading && !streamingContent && !interrupt && (
-                <div
-                  className={`${styles.messageWrapper} ${styles.wrapperAssistant}`}
-                >
-                  <div className={styles.assistantMeta}>
-                    <span className={styles.brandMark}>
-                      <VortexMark size={16} />
-                    </span>
-                    <span>AgentVortex</span>
-                  </div>
-                  <div className={styles.statusMessage} role="status">
-                    <span>Planning execution</span>
-                  </div>
-                </div>
+              {live && (
+                <AssistantMessage
+                  live
+                  content={live.content}
+                  steps={live.steps}
+                  waitingLabel={live.label}
+                />
               )}
 
               {/* Moment: HITL Approval Gate */}
@@ -1033,17 +864,35 @@ export default function Home() {
                   value={input}
                   onChange={handleInputChange}
                   onKeyDown={handleKeyDown}
-                  disabled={loading || interrupt !== null}
+                  disabled={phase !== "idle" || interrupt !== null}
                   className={styles.composerTextarea}
                 />
-                <button
-                  type="submit"
-                  className={styles.sendButton}
-                  aria-label="Send message"
-                  disabled={!input.trim() || loading || interrupt !== null}
-                >
-                  <ArrowUp size={16} strokeWidth={1.5} aria-hidden="true" />
-                </button>
+                {phase === "running" ? (
+                  <button
+                    type="button"
+                    className={styles.sendButton}
+                    onClick={handleStop}
+                    disabled={stopping || !conversationId}
+                    aria-label={stopping ? "Stopping" : "Stop"}
+                    title="Stop"
+                  >
+                    <Square
+                      size={12}
+                      strokeWidth={1.5}
+                      fill="currentColor"
+                      aria-hidden="true"
+                    />
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    className={styles.sendButton}
+                    aria-label="Send message"
+                    disabled={!input.trim() || phase !== "idle" || interrupt !== null}
+                  >
+                    <ArrowUp size={16} strokeWidth={1.5} aria-hidden="true" />
+                  </button>
+                )}
               </div>
               <div className={styles.composerFooter}>
                 <span>

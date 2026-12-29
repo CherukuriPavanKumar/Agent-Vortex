@@ -10,12 +10,20 @@ only it is forwarded as "token" events.
 
 Events produced (clients ignore types they do not know):
   {"type": "token", "content": str}   executor text
-  {"type": "tool",  "name": str}      a tool started (progress info)
+  {"type": "tool",  "name": str, "id": str, "detail": str}
+                                      a tool started
+  {"type": "tool_end", "id": str, "ok": bool, "file"?: {"kind", "name"}}
+                                      that tool finished
+
+Raw tool output is never sent.
 """
 
 from typing import Any, AsyncIterator, Sequence
 
 from langchain_core.messages import BaseMessage, HumanMessage
+
+from core_setup.files import generated_file
+from core_setup.history import describe_call
 
 
 USER_FACING_NODE = "executor"
@@ -59,6 +67,21 @@ def _chunk_text(chunk: Any) -> str:
     return ""
 
 
+def _tool_end(event: dict) -> dict:
+    output = (event.get("data") or {}).get("output")
+    payload = {
+        "type": "tool_end",
+        "id": event.get("run_id", ""),
+        "ok": event["event"] == "on_tool_end"
+        and getattr(output, "status", "success") != "error",
+    }
+    content = getattr(output, "content", output)
+    file = generated_file(event.get("name", ""), normalize_content(content))
+    if file:
+        payload["file"] = file
+    return payload
+
+
 async def stream_reply_events(
     events: AsyncIterator[dict],
 ) -> AsyncIterator[dict]:
@@ -70,7 +93,20 @@ async def stream_reply_events(
         kind = event.get("event")
         node = _event_node(event)
 
-        if node != USER_FACING_NODE and kind != "on_tool_start":
+        if kind == "on_tool_start":
+            yield {
+                "type": "tool",
+                "name": event.get("name", ""),
+                "id": event.get("run_id", ""),
+                "detail": describe_call((event.get("data") or {}).get("input")),
+            }
+            continue
+
+        if kind in ("on_tool_end", "on_tool_error"):
+            yield _tool_end(event)
+            continue
+
+        if node != USER_FACING_NODE:
             continue
 
         if kind == "on_chat_model_start":
@@ -89,9 +125,6 @@ async def stream_reply_events(
         elif kind == "on_chat_model_end":
             if round_had_text:
                 needs_separator = True
-
-        elif kind == "on_tool_start":
-            yield {"type": "tool", "name": event.get("name", "")}
 
 
 def final_reply(

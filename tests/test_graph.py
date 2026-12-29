@@ -224,7 +224,11 @@ def test_tool_progress_event_emitted(monkeypatch):
 
     _, payloads = _collect_stream(_graph(), _human("weather?"), _config())
 
-    assert {"type": "tool", "name": "web_search"} in payloads
+    start = next(p for p in payloads if p["type"] == "tool")
+    end = next(p for p in payloads if p["type"] == "tool_end")
+    assert (start["name"], start["detail"]) == ("web_search", "weather")
+    assert end == {"type": "tool_end", "id": start["id"], "ok": True}
+    assert "results for weather" not in json.dumps(payloads)  # raw output stays server-side
     # Every payload is JSON-serialisable for SSE.
     for p in payloads:
         json.dumps(p)
@@ -267,7 +271,7 @@ def test_filter_unit_drops_non_executor_and_separates_rounds():
     ]
 
     assert _filter(events) == [
-        {"type": "tool", "name": "web_search"},
+        {"type": "tool", "name": "web_search", "id": "", "detail": ""},
         {"type": "token", "content": "Hello"},
         {"type": "token", "content": " world"},
     ]

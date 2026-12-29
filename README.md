@@ -578,6 +578,8 @@ cd frontend && npm install && npm run dev            # http://localhost:3000
 
 Open http://localhost:3000. If `AGENT_PASSWORD` is set, log in first. The token is kept in `localStorage`. Create or select a conversation and type a request. The reply streams in. When the plan needs approval, an approval card shows the risk level, the steps and the tools. Approve or reject it there.
 
+Each tool shows up as a step while it runs, before and after approval. Generated PDFs and spreadsheets get a download button. **Stop** ends a run, but an email or message that has already gone out can't be recalled. A run continues if you switch threads or close the page, and shows its progress when you come back. Threads can be searched by name, renamed and deleted from the sidebar. Deleting one keeps its generated files and long-term memories.
+
 ### Terminal client
 
 The container runs Uvicorn by default. To use the terminal REPL instead, start a second process in the running container:
@@ -611,10 +613,15 @@ All routes except `/api/auth` need `Authorization: Bearer <AGENT_PASSWORD>` when
 | `POST /api/auth` | `{"password"}` → `{"authenticated", "token"}` |
 | `GET /api/conversations` | List conversations (`id`, `title`, `created_at`) |
 | `POST /api/conversations` | Create a conversation → `{"id"}` |
-| `GET /api/chat/{id}` | Message history and any pending `interrupt` |
-| `POST /api/chat/{id}/stream` | `{"message"}` → SSE events `token`, `interrupt`, `done`, `error`, `title` |
+| `PATCH /api/conversations/{id}` | `{"title"}`. Rename |
+| `DELETE /api/conversations/{id}` | Delete the conversation and its messages, stopping it first if it is running |
+| `GET /api/chat/{id}` | Messages (assistant entries include `steps`), any pending `interrupt`, and whether it is `running` |
+| `POST /api/chat/{id}/stream` | `{"message"}` → SSE events `token`, `tool`, `tool_end`, `interrupt`, `done`, `stopped`, `error`, `title`. Disconnecting cancels the run unless `"keep_running": true` is sent |
+| `POST /api/chat/{id}/stop` | Stop the active run → `{"stopped": bool}` |
 | `POST /api/chat/{id}` | Blocking version → `{"status": "success" \| "interrupt" \| "error", ...}` |
 | `POST /api/approve/{id}` | `{"approved": bool}`. Resumes the paused graph (blocking response) |
+| `POST /api/approve/{id}/stream` | Same, but streams the SSE events above |
+| `GET /api/files/{pdf\|excel}/{name}` | Download a generated file |
 | `POST /api/conversations/{id}/memories` | Run long-term memory extraction for that conversation |
 | `POST /api/audio/transcribe` | Raw 16 kHz mono PCM16 WAV body (≤ 512 KB) → `{"text"}` |
 

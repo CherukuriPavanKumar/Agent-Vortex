@@ -1,15 +1,15 @@
-import asyncio
 import base64
 import getpass
 import json
 import os
-from contextlib import asynccontextmanager
+from contextlib import aclosing, asynccontextmanager
 from typing import Any
+from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse, JSONResponse
-from pydantic import BaseModel
+from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 
 from langchain_core.messages import HumanMessage, AIMessage
@@ -21,12 +21,18 @@ from core_setup.llm import health_check
 from core_setup.tools import load_tools
 from core_setup.mcp_client import initialize_browser_mcp, shutdown_browser_mcp
 from core_setup.errors import public_error, public_state_error
+from core_setup.files import resolve_generated_file
+from core_setup.history import build_history, stop_messages
+from core_setup.runs import follow_run, is_running, start_run, stop_run
 from core_setup.streaming import final_reply, normalize_content, stream_reply_events
 from nodes.builder import build_graph
 
 from memory.conversations import (
     create_conversation,
+    delete_conversation,
+    get_conversation,
     list_conversations,
+    set_title_if_empty,
     update_title,
 )
 from memory.title_generator import generate_title
@@ -154,6 +160,11 @@ async def verify_auth(request: Request):
 
 class ChatRequest(BaseModel):
     message: str
+    keep_running: bool = False
+
+
+class RenameRequest(BaseModel):
+    title: str = Field(max_length=120)
 
 
 class ApproveRequest(BaseModel):
@@ -177,6 +188,19 @@ def _build_config(conversation_id: str) -> dict:
             "tools": app_state.get("tools"),
         },
     }
+
+
+def _pending_interrupt(state) -> dict | None:
+    """The approval request the graph is paused on, if any."""
+    for task in getattr(state, "tasks", None) or []:
+        if getattr(task, "interrupts", None):
+            iv = task.interrupts[0].value
+            return {
+                "risk_level": iv.get("risk_level") or iv.get("risk", "low"),
+                "plan": iv.get("plan", []),
+                "planned_tools": iv.get("planned_tools", iv.get("tools", [])),
+            }
+    return None
 
 
 def _sse_event(data: dict) -> str:
@@ -316,6 +340,41 @@ async def create_new_conversation():
     return {"id": convo_id}
 
 
+@app.patch("/api/conversations/{conversation_id}", dependencies=[Depends(verify_auth)])
+async def rename_conversation(conversation_id: UUID, req: RenameRequest):
+    title = " ".join(req.title.split())
+    if not title:
+        raise HTTPException(status_code=422, detail="Title can't be empty")
+    if not update_title(str(conversation_id), title):
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return {"id": str(conversation_id), "title": title}
+
+
+@app.delete("/api/conversations/{conversation_id}", dependencies=[Depends(verify_auth)])
+async def remove_conversation(conversation_id: UUID):
+    """
+    Delete a conversation and its messages, stopping it first if it is
+    running. Long-term memories and generated files are kept.
+    """
+    graph = app_state.get("graph")
+    if not graph:
+        raise HTTPException(status_code=500, detail="Graph not initialized")
+
+    convo_id = str(conversation_id)
+    await stop_run(convo_id)
+    try:
+        await graph.checkpointer.adelete_thread(convo_id)
+        deleted = delete_conversation(convo_id)
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=public_error(e, f"Delete {convo_id}"),
+        )
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return {"deleted": True}
+
+
 # ==========================================================
 # Endpoints — Chat History
 # ==========================================================
@@ -327,34 +386,106 @@ async def get_chat_history(conversation_id: str):
         raise HTTPException(status_code=500, detail="Graph not initialized")
 
     config = {"configurable": {"thread_id": conversation_id}}
+    running = is_running(conversation_id)
     state = await graph.aget_state(config)
 
-    messages = []
-    for msg in state.values.get("messages", []):
-        messages.append({
-            "role": "user" if isinstance(msg, HumanMessage) else "assistant",
-            "content": normalize_content(msg.content),
-        })
-
-    # Check for pending interrupt
-    interrupt = None
-    if hasattr(state, "tasks") and state.tasks:
-        for task in state.tasks:
-            if hasattr(task, "interrupts") and task.interrupts:
-                iv = task.interrupts[0].value
-                interrupt = {
-                    "risk_level": iv.get("risk_level") or iv.get("risk", "low"),
-                    "plan": iv.get("plan", []),
-                    "planned_tools": iv.get("planned_tools", iv.get("tools", [])),
-                }
-                break
-
-    return {"messages": messages, "interrupt": interrupt}
+    return {
+        "messages": build_history(state.values.get("messages", []), running),
+        "interrupt": None if running else _pending_interrupt(state),
+        "running": running,
+    }
 
 
 # ==========================================================
 # Endpoints — Streaming Chat
 # ==========================================================
+
+async def _run_events(graph, config: dict, conversation_id: str, graph_input):
+    """Run the graph and yield SSE payloads, ending with interrupt/done/error."""
+    accumulated = ""
+
+    try:
+        events = graph.astream_events(graph_input, config=config, version="v2")
+
+        # Only the executor's text is the reply; planner JSON and
+        # other internal model calls are filtered out.
+        async for payload in stream_reply_events(events):
+            if payload["type"] == "token":
+                accumulated += payload["content"]
+            yield payload
+
+    except Exception as e:
+        yield {
+            "type": "error",
+            "content": public_error(e, f"Chat stream {conversation_id}"),
+        }
+        return
+
+    # After stream completes, check for interrupt
+    try:
+        state = await graph.aget_state(config)
+        interrupt = _pending_interrupt(state)
+        if interrupt:
+            yield {"type": "interrupt", **interrupt}
+        else:
+            # Get the final full message from state
+            yield {
+                "type": "done",
+                "content": final_reply(state.values.get("messages", []), accumulated),
+            }
+    except Exception as e:
+        fallback = public_error(e, f"Chat stream final state {conversation_id}")
+        yield {"type": "done", "content": accumulated or fallback}
+
+
+async def _with_title(events, conversation_id: str, message: str):
+    """Pass events through, then name the conversation if it has no title."""
+    failed = False
+    async for payload in events:
+        failed = payload["type"] == "error"
+        yield payload
+
+    if failed:
+        return
+
+    try:
+        convo = get_conversation(conversation_id)
+        if convo and not convo[1]:  # Title is None initially
+            title = await generate_title(message)
+            # The user may have renamed it while the title was generated.
+            if set_title_if_empty(conversation_id, title):
+                yield {"type": "title", "content": title}
+    except Exception as e:
+        print(f"[Title Generation Error]: {e}")
+
+
+def _stream_run(graph, config: dict, conversation_id: str, events, keep_running: bool):
+    """Start `events` as the conversation's active run and stream it as SSE."""
+
+    async def on_stop(partial_text: str) -> str:
+        state = await graph.aget_state(config)
+        closing = stop_messages(state.values.get("messages", []), partial_text)
+        # As the executor's output, so the turn is over and nothing is pending.
+        await graph.aupdate_state(config, {"messages": closing}, as_node="executor")
+        return closing[-1].content
+
+    run = start_run(conversation_id, events, on_stop)
+
+    async def sse():
+        async with aclosing(follow_run(run, keep_running)) as payloads:
+            async for payload in payloads:
+                yield _sse_event(payload)
+
+    return StreamingResponse(
+        sse(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
 
 @app.post("/api/chat/{conversation_id}/stream", dependencies=[Depends(verify_auth)])
 async def chat_stream(conversation_id: str, req: ChatRequest):
@@ -363,90 +494,38 @@ async def chat_stream(conversation_id: str, req: ChatRequest):
 
     Events sent:
       - {type: "token", content: "..."}    — incremental LLM text
+      - {type: "tool", id, name, detail}   — a tool started
+      - {type: "tool_end", id, ok, file?}  — that tool finished
       - {type: "interrupt", ...}           — HITL approval required
       - {type: "done", content: "..."}     — final complete message
+      - {type: "stopped", content: "..."}  — the user stopped the run
       - {type: "error", content: "..."}    — error
+      - {type: "title", content: "..."}    — generated conversation title
+
+    With keep_running the run survives the client disconnecting, and a
+    second run in the same conversation is refused. Without it (the
+    handheld), disconnecting cancels the run.
     """
     graph = app_state.get("graph")
     if not graph:
         raise HTTPException(status_code=500, detail="Graph not initialized")
+    if req.keep_running and is_running(conversation_id):
+        raise HTTPException(status_code=409, detail="This chat is still running.")
 
     config = _build_config(conversation_id)
-
-    async def event_generator():
-        accumulated = ""
-
-        try:
-            events = graph.astream_events(
-                {"messages": [HumanMessage(content=req.message)]},
-                config=config,
-                version="v2",
-            )
-
-            # Only the executor's text is the reply; planner JSON and
-            # other internal model calls are filtered out.
-            async for payload in stream_reply_events(events):
-                if payload["type"] == "token":
-                    accumulated += payload["content"]
-                yield _sse_event(payload)
-
-        except Exception as e:
-            yield _sse_event({
-                "type": "error",
-                "content": public_error(e, f"Chat stream {conversation_id}"),
-            })
-            return
-
-        # After stream completes, check for interrupt
-        try:
-            state = await graph.aget_state(config)
-
-            has_interrupt = False
-            if hasattr(state, "tasks") and state.tasks:
-                for task in state.tasks:
-                    if hasattr(task, "interrupts") and task.interrupts:
-                        iv = task.interrupts[0].value
-                        yield _sse_event({
-                            "type": "interrupt",
-                            "risk_level": iv.get("risk_level") or iv.get("risk", "low"),
-                            "plan": iv.get("plan", []),
-                            "planned_tools": iv.get("planned_tools", iv.get("tools", [])),
-                        })
-                        has_interrupt = True
-                        break
-
-            if not has_interrupt:
-                # Get the final full message from state
-                msgs = state.values.get("messages", [])
-                yield _sse_event({
-                    "type": "done",
-                    "content": final_reply(msgs, accumulated),
-                })
-
-        except Exception as e:
-            fallback = public_error(e, f"Chat stream final state {conversation_id}")
-            yield _sse_event({"type": "done", "content": accumulated or fallback})
-
-        # Generate title for first message and send as SSE event
-        try:
-            from memory.conversations import get_conversation
-            convo = get_conversation(conversation_id)
-            if convo and not convo[1]:  # Title is None initially
-                title = await generate_title(req.message)
-                update_title(conversation_id, title)
-                yield _sse_event({"type": "title", "content": title})
-        except Exception as e:
-            print(f"[Title Generation Error]: {e}")
-
-    return StreamingResponse(
-        event_generator(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
+    graph_input = {"messages": [HumanMessage(content=req.message)]}
+    events = _with_title(
+        _run_events(graph, config, conversation_id, graph_input),
+        conversation_id,
+        req.message,
     )
+    return _stream_run(graph, config, conversation_id, events, req.keep_running)
+
+
+@app.post("/api/chat/{conversation_id}/stop", dependencies=[Depends(verify_auth)])
+async def stop_chat(conversation_id: str):
+    """Stop the active run. An action already sent out can't be undone."""
+    return {"stopped": await stop_run(conversation_id)}
 
 
 # ==========================================================
@@ -509,6 +588,41 @@ async def approve(conversation_id: str, req: ApproveRequest):
             status_code=500,
             detail=public_error(e, f"Approve {conversation_id}"),
         )
+
+
+@app.post("/api/approve/{conversation_id}/stream", dependencies=[Depends(verify_auth)])
+async def approve_stream(conversation_id: str, req: ApproveRequest):
+    """
+    Like /api/approve, but streams the same events as /api/chat/{id}/stream.
+    The run continues if the client disconnects.
+    """
+    graph = app_state.get("graph")
+    if not graph:
+        raise HTTPException(status_code=500, detail="Graph not initialized")
+
+    config = _build_config(conversation_id)
+    pending = _pending_interrupt(await graph.aget_state(config))
+    # Checked after the await, with none before the run starts, so two
+    # clicks can't both get through.
+    if is_running(conversation_id) or not pending:
+        raise HTTPException(status_code=409, detail="Nothing is waiting for approval.")
+
+    events = _run_events(graph, config, conversation_id, Command(resume=req.approved))
+    return _stream_run(graph, config, conversation_id, events, keep_running=True)
+
+
+# ==========================================================
+# Endpoints — Generated Files
+# ==========================================================
+
+@app.get("/api/files/{kind}/{name}", dependencies=[Depends(verify_auth)])
+async def download_file(kind: str, name: str):
+    """Download a PDF or Excel file the agent generated."""
+    found = resolve_generated_file(kind, name)
+    if not found:
+        raise HTTPException(status_code=404, detail="File not found")
+    path, media_type = found
+    return FileResponse(path, media_type=media_type, filename=name)
 
 
 # ==========================================================
