@@ -1,0 +1,362 @@
+.message {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-inline-size: 0;
+}
+
+.meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.meta svg {
+  color: var(--accent);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-inline-size: 0;
+  padding-inline-start: 24px;
+}
+
+/* ---------- Steps ---------- */
+
+.stepList {
+  list-style: none;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.stepIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.step_running {
+  color: var(--accent);
+}
+
+.step_done {
+  color: var(--positive);
+}
+
+.step_error {
+  color: var(--negative);
+}
+
+.stepName {
+  flex-shrink: 0;
+}
+
+.stepDetail {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .step_running svg {
+    animation: spin 1s linear infinite;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.steps {
+  width: 100%;
+}
+
+.steps summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  border-radius: var(--radius-xs);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  list-style: none;
+}
+
+.steps summary::-webkit-details-marker {
+  display: none;
+}
+
+.steps summary:hover {
+  color: var(--text-primary);
+}
+
+.steps summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.steps summary svg {
+  transition: transform var(--duration-fast) var(--ease);
+}
+
+.steps[open] summary svg {
+  transform: rotate(90deg);
+}
+
+.steps .stepList {
+  margin-top: 8px;
+}
+
+.waiting {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-family: var(--font-mono);
+}
+
+/* ---------- Files and copy ---------- */
+
+.fileCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 420px);
+  padding: 10px 10px 10px 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-lg);
+}
+
+.fileCard > svg {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.fileInfo {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fileName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+}
+
+.fileError {
+  font-size: 0.75rem;
+  color: var(--negative);
+}
+
+.fileButton {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 32px;
+  padding: 4px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  border: 1px solid var(--hairline-strong);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.fileButton:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.fileButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.copyButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 28px;
+  margin-inline-start: -8px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.copyButton:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+@media (max-width: 768px) {
+  .body {
+    padding-inline-start: 0;
+  }
+}
+
+@media (pointer: coarse) {
+  .fileButton,
+  .copyButton {
+    min-block-size: 40px;
+  }
+}
+
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  background: var(--accent);
+  vertical-align: text-bottom;
+  margin-inline-start: 4px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .caret {
+    animation: caretBlink 1s step-end infinite;
+  }
+}
+
+@keyframes caretBlink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* ---------- Markdown ---------- */
+
+.markdown {
+  width: 100%;
+  line-height: 1.65;
+  white-space: normal;
+  text-wrap: pretty;
+  min-inline-size: 0;
+}
+
+.markdown p {
+  margin-bottom: 12px;
+}
+
+.markdown p:last-child {
+  margin-bottom: 0;
+}
+
+.markdown pre {
+  background: var(--bg-card);
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  overflow-x: auto;
+  margin: 12px 0;
+  border: 1px solid var(--hairline);
+}
+
+.markdown code {
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+}
+
+.markdown :not(pre) > code {
+  background: var(--bg-raised);
+  padding: 2px 6px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--hairline);
+  color: var(--text-primary);
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3 {
+  margin: 16px 0 8px;
+  font-weight: 500;
+  color: var(--text-primary);
+  text-wrap: balance;
+}
+
+.markdown h1 {
+  font-size: 1.25rem;
+}
+
+.markdown h2 {
+  font-size: 1.0625rem;
+}
+
+.markdown h3 {
+  font-size: 0.9375rem;
+}
+
+.markdown ul,
+.markdown ol {
+  padding-inline-start: 20px;
+  margin-bottom: 12px;
+}
+
+.markdown li {
+  margin-bottom: 4px;
+}
+
+.markdown blockquote {
+  border-inline-start: 2px solid var(--hairline-strong);
+  padding-inline-start: 12px;
+  color: var(--text-secondary);
+  margin: 12px 0;
+}
+
+.markdown table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 12px 0;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  display: block;
+  overflow-x: auto;
+}
+
+.markdown th,
+.markdown td {
+  border: 1px solid var(--hairline);
+  padding: 8px 12px;
+  text-align: start;
+}
+
+.markdown th {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.markdown a {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--hairline-strong);
+  transition: text-decoration-color var(--duration-fast) var(--ease);
+}
+
+.markdown a:hover {
+  text-decoration-color: var(--accent);
+}
