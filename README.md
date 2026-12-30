@@ -462,7 +462,7 @@ Each of these subprojects has its own documentation:
 ### 1. Clone and configure
 
 ```bash
-git clone https://github.com/CherukuriPavanKumar/Agent.git AgentVortex
+git clone https://github.com/CherukuriPavanKumar/Agent-Vortex.git AgentVortex
 cd AgentVortex
 cp .env.example .env
 ```

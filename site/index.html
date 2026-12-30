@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent Vortex</title>
+<meta name="claude:search" content="Landing page for Agent Vortex, a self-hosted personal AI agent that asks before it acts. A dark page where a working replica of the web console floats inside a halo of light streaks that turns amber and slows when a request needs approval. Visitors run sample requests, scroll one request through its four steps, switch tool permissions, hold the Talk key of a drawn handheld, and copy setup commands from a light section.">
+<meta name="description" content="A personal AI agent you run yourself. It plans first and waits for your approval before it sends, changes or runs anything. Clone the repo and make it yours.">
+<meta property="og:title" content="Agent Vortex">
+<meta property="og:description" content="A personal AI agent you run yourself, that asks before it acts. Clone the repo and make it yours.">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#0a0a0b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a0a0b'/%3E%3Ccircle cx='16' cy='16' r='9.5' fill='none' stroke='%23ededed' stroke-width='5' stroke-dasharray='1.6 1.384'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* Surfaces, text and radii are the web console's own tokens (frontend/src/app/globals.css).
+   Amber is reserved for one thing: it is waiting for you. */
+:root{--page:#0a0a0b;--side:#0f0f10;--canvas:#141415;--card:#19191b;--raised:#232325;
+  --hi:#ededed;--mid:#a1a1a6;--low:#85858b;--hair:rgba(237,237,237,.08);--hair2:rgba(237,237,237,.14);
+  --amber:#e5993e;--amber-bg:rgba(229,153,62,.12);--amber-line:rgba(229,153,62,.3);--green:#4cc38a;
+  --ease:cubic-bezier(.22,1,.36,1);--mono:"Geist Mono",ui-monospace,Menlo,Consolas,monospace}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;color-scheme:dark;background:var(--page);color:var(--mid);font:400 16px/1.55 Geist,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.006em;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ul,ol,pre,figure{margin:0;padding:0}ul,ol{list-style:none}
+h1,h2,h3{color:var(--hi);font-weight:500;text-wrap:balance}
+h2{font-size:clamp(30px,3.6vw,46px);line-height:1.12;letter-spacing:-.034em;max-width:19em}
+h2 span{color:var(--low)}@media(min-width:561px){h2 span{display:block}}
+a{color:inherit}button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+svg.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+code{font-family:var(--mono);font-size:.9em;letter-spacing:-.02em;overflow-wrap:anywhere}
+:focus-visible{outline:2px solid var(--hi);outline-offset:3px}
+.wrap{width:min(1120px,100% - 40px);margin-inline:auto}
+.sec{padding-top:clamp(104px,12.500vw,164px)}
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:0 20px;border-radius:99px;font-size:15px;font-weight:500;text-decoration:none;white-space:nowrap;transition:background .16s,box-shadow .16s}
+.pill.w{background:linear-gradient(#fff,#dededf);color:#141415;box-shadow:inset 0 1px 0 #fff,0 0 0 1px rgba(255,255,255,.1),0 1px 2px #000,0 10px 28px -10px rgba(255,255,255,.28)}.pill.w:hover{background:#fff}
+.pill.g{color:var(--hi);background:rgba(22,22,24,.92);box-shadow:inset 0 0 0 1px var(--hair2),inset 0 1px 0 rgba(255,255,255,.06)}.pill.g:hover{background:#2b2b2e}
+.pill svg.gh{width:17px;height:17px;fill:currentColor}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="gh" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></symbol>
+<symbol id="mark" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 6.36 15.36M21 12a9 9 0 0 1-15.36 6.36"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+<symbol id="spin" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.56"/></symbol>
+<symbol id="shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.7 9a1 1 0 0 1-.6 0C7.500 20.500 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.500-1.200 6.200-2.700a1.200 1.200 0 0 1 1.600 0C14.500 3.800 17 5 19 5a1 1 0 0 1 1 1zM12 8v4M12 16h.01"/></symbol>
+<symbol id="msg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol><symbol id="up" viewBox="0 0 24 24"><path d="m5 12 7-7 7 7M12 19V5"/></symbol>
+<symbol id="find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.300-4.300"/></symbol>
+<symbol id="file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7zM14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+<symbol id="mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-9 5.700a2 2 0 0 1-2 0L2 7"/></symbol>
+<symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+<symbol id="web" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.500 14.500 0 0 0 0 20 14.500 14.500 0 0 0 0-20M2 12h20"/></symbol>
+<symbol id="term" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6M12 19h8"/></symbol>
+<symbol id="point" viewBox="0 0 24 24"><path d="m4 4 7.070 17 2.510-7.390L21 11.070z"/></symbol>
+</defs></svg>
+
+<style>
+header{position:sticky;top:0;z-index:9;margin-bottom:-68px;border-bottom:1px solid transparent;transition:background .25s,border-color .25s}
+header.on{background:rgba(10,10,11,.88);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-color:var(--hair)}
+header .wrap{display:flex;align-items:center;gap:30px;height:68px}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto;color:var(--hi);font-weight:500;font-size:16px;letter-spacing:-.02em;text-decoration:none;white-space:nowrap}
+.brand canvas{width:26px;height:26px}
+nav{display:flex;gap:28px;font-size:14px}nav a{padding-block:12px;text-decoration:none;transition:color .15s}nav a:hover{color:var(--hi)}
+header .pill{min-height:36px;padding:0 15px;font-size:14px;transition:background .3s,color .3s,box-shadow .3s}
+/* One white button per view: this one steps back while the page's own button is on screen. */
+header.quiet .pill{color:var(--hi);background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px var(--hair2)}header.quiet .pill:hover{background:rgba(255,255,255,.1)}
+header.lite{background:rgba(237,237,237,.9);border-color:rgba(20,20,21,.1);color:#55555a}
+header.lite .brand,header.lite nav a:hover{color:#141415}header.lite .brand canvas{filter:invert(1)}
+header.lite .pill{color:#ededed;background:#141415;box-shadow:none}header.lite .pill:hover{background:#2b2b2e}
+header.lite :focus-visible{outline-color:#141415}
+@media(max-width:820px){nav{display:none}}
+@media(pointer:coarse){header .pill{min-height:44px}}
+</style>
+<header id="bar"><div class="wrap">
+  <a class="brand" href="#top"><canvas id="logo" width="78" height="78" aria-hidden="true"></canvas>Agent Vortex</a>
+  <nav aria-label="Page sections"><a href="#how">How it works</a><a href="#rules">Permissions</a><a href="#one">Handheld</a><a href="#setup">Setup</a></nav>
+  <a class="pill w" href="https://github.com/CherukuriPavanKumar/Agent-Vortex"><svg class="gh" aria-hidden="true"><use href="#gh"/></svg>Make it yours</a>
+</div></header>
+
+<main id="top">
+<style>
+.hero{position:relative;isolation:isolate;overflow:clip;padding:clamp(108px,13.500svh,150px) 0 clamp(56px,8vw,104px)}
+.sky{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+.hero::before{content:"";position:absolute;z-index:-1;left:50%;top:0;width:min(1240px,150vw);height:clamp(380px,56svh,480px);transform:translateX(-50%);background:radial-gradient(closest-side,rgba(10,10,11,.93) 40%,rgba(10,10,11,.6) 70%,transparent)}
+.hero::after{content:"";position:absolute;z-index:-1;inset:auto 0 0;height:230px;background:linear-gradient(transparent,var(--page) 78%)}
+.pitch{text-align:center}
+h1{font-size:clamp(42px,5.200vw,74px);line-height:1.02;letter-spacing:-.05em;background:linear-gradient(180deg,#fff 30%,#a9a9ae);-webkit-background-clip:text;background-clip:text;color:transparent;padding-bottom:.08em}
+.pitch p{max-width:35em;margin:18px auto 26px;font-size:clamp(16px,1.400vw,18px);color:#b4b4b9;text-wrap:balance}
+.go{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
+.frame{width:min(1000px,100% - 32px);margin:clamp(38px,6svh,60px) auto 0;padding:7px;border-radius:22px;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 1px rgba(255,255,255,.09),0 50px 90px -30px #000;transition:box-shadow .9s var(--ease),background .9s}
+.frame.ask{background:rgba(229,153,62,.09);box-shadow:inset 0 0 0 1px rgba(229,153,62,.34),0 50px 90px -30px #000}
+.app{display:grid;grid-template-columns:228px minmax(0,1fr);height:548px;border-radius:16px;overflow:hidden;background:var(--canvas);box-shadow:0 0 0 1px #000,inset 0 1px 0 rgba(255,255,255,.08);font-size:14px;letter-spacing:0}
+.aside{background:var(--side);border-right:1px solid var(--hair);display:flex;flex-direction:column}
+.ahead,.mhead{height:50px;flex:none;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--hair);color:var(--hi);font-weight:500}
+.ahead svg,.who svg{color:var(--hi)}
+.fake{display:flex;align-items:center;gap:8px;height:34px;margin:12px 12px 0;padding:0 12px;border-radius:8px;font-size:13px}
+.fake.new{justify-content:center;background:var(--hi);color:var(--canvas);font-weight:500}.fake.find{margin-top:8px;border:1px solid var(--hair2);color:var(--low)}
+.aside p{display:flex;justify-content:space-between;padding:18px 16px 8px;font-size:12px;font-weight:500;color:var(--low)}
+.threads{padding:0 8px;display:grid;gap:3px}
+.threads button{display:flex;align-items:center;gap:9px;width:100%;height:36px;padding:0 11px;border-radius:8px;border:1px solid transparent;font-size:13px;color:var(--mid);transition:background .15s,color .15s}
+.threads button:hover{background:#1d1d1f;color:var(--hi)}
+.threads span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.threads svg{width:14px;color:var(--low)}
+.threads [aria-pressed=true]{background:var(--raised);border-color:var(--hair);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);color:var(--hi)}
+.mainp{display:flex;flex-direction:column}
+.mhead{justify-content:space-between;padding:0 20px}.mhead b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stat{display:flex;align-items:center;gap:8px;font:400 12px var(--mono);color:var(--low);white-space:nowrap}
+.stat i{width:6px;height:6px;border-radius:50%;background:var(--green)}.stat.busy i{background:var(--hi);animation:pulse 1.400s infinite}.stat.hold i{background:var(--amber)}
+@keyframes pulse{50%{opacity:.35}}
+.log{flex:1;overflow-y:auto;scrollbar-width:none;padding:20px}
+.log>div{max-width:620px;margin:auto;display:grid;gap:14px}
+.log>div>*{animation:rise .5s var(--ease) both}@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+.me{justify-self:end;max-width:84%;padding:10px 15px;border-radius:12px;background:var(--raised);border:1px solid var(--hair2);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);color:var(--hi);line-height:1.5}
+.who{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:500;color:var(--low)}
+.steps{display:grid;gap:7px;padding-left:24px}.steps li{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mid)}
+.steps svg{width:14px;height:14px;color:var(--green)}.steps .r svg{color:var(--hi);animation:turn 1s linear infinite}@keyframes turn{to{transform:rotate(1turn)}}
+.steps code{color:var(--low);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.say{padding-left:24px;color:var(--hi);line-height:1.6}.say.dim{color:var(--low);font:400 13px var(--mono)}
+.say li{display:flex;gap:14px;padding:3px 0}.say li span{color:var(--low);width:88px;flex:none}
+.doc{display:flex;align-items:center;gap:12px;margin-left:24px;max-width:370px;padding:9px 9px 9px 14px;border:1px solid var(--hair2);border-radius:12px;background:var(--card);color:var(--hi)}
+.doc>svg{color:var(--low)}.doc b{flex:1;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{display:flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:8px;background:var(--raised);border:1px solid var(--hair2);font-size:13px;font-weight:500;color:var(--hi)}.tag svg{width:14px}
+.gate{padding:16px 18px;border-radius:16px;background:var(--card);border:1px solid var(--hair2);box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 18px 40px -20px #000}
+.gate header{all:unset;display:flex;align-items:center;gap:9px;padding-bottom:12px;border-bottom:1px solid var(--hair);color:var(--hi);font-weight:500}
+.gate header svg{width:18px;height:18px;color:var(--amber)}.gate header em{margin-left:auto;font:500 12px var(--mono);padding:4px 8px;border-radius:6px;color:var(--amber);background:var(--amber-bg);border:1px solid var(--amber-line)}
+.gate.high header em{color:#141415;background:var(--amber);border-color:var(--amber)}
+.gate ol{display:grid;gap:7px;margin:12px 0}.gate li{display:flex;gap:12px;padding:8px 12px;border-radius:8px;background:var(--side);border:1px solid var(--hair);color:var(--hi);font-size:14px}
+.gate li i{font:400 12px/21px var(--mono);color:var(--low)}
+.gate footer{all:unset;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.gate footer code{font-size:12px;padding:4px 8px;border-radius:6px;background:var(--side);border:1px solid var(--hair)}
+.gate footer div{display:flex;gap:8px;margin-left:auto}
+.b{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 15px;border-radius:8px;font-size:14px;font-weight:500;transition:transform .12s,background .15s}.b:active{transform:scale(.97)}
+.b.y{background:var(--hi);color:var(--canvas);box-shadow:inset 0 1px 0 #fff}.b.y:hover{background:#fff}.b.n{background:var(--raised);border:1px solid var(--hair2);color:var(--mid)}.b.n:hover{color:var(--hi)}
+.type{display:flex;align-items:center;justify-content:space-between;margin:0 20px 16px;padding:6px 6px 6px 16px;border:1px solid var(--hair2);border-radius:14px;background:var(--card);color:var(--low)}
+.type span{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:var(--hi);color:var(--canvas);opacity:.28}
+.type{width:min(620px,100% - 40px);margin-inline:auto}
+.tryit{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 10px;margin-top:26px;font-size:14px}
+.tryit button{min-height:40px;padding:0 16px;border-radius:99px;color:var(--mid);background:#121213;box-shadow:inset 0 0 0 1px var(--hair2);transition:color .15s,box-shadow .15s}
+.tryit button:hover{color:var(--hi)}.tryit [aria-pressed=true]{color:var(--hi);box-shadow:inset 0 0 0 1px rgba(237,237,237,.55)}
+.hint{width:fit-content;max-width:calc(100% - 32px);text-align:center;font-size:13px;color:var(--mid);margin:14px auto 0;padding:5px 14px;border-radius:14px;background:rgba(10,10,11,.86)}
+@media(max-width:760px){.app{grid-template-columns:minmax(0,1fr);height:540px}.aside{display:none}.frame{width:calc(100% - 20px);padding:5px;border-radius:20px}.log{padding:16px 14px}.gate{padding:14px}.gate footer div{width:100%}.gate footer .b{flex:1 1 auto;justify-content:center;height:44px;padding:0 10px;white-space:nowrap}.type{width:calc(100% - 28px);margin-bottom:14px}.tryit{padding-inline:12px}.tryit button{min-height:44px}.steps,.say{padding-left:0}.doc{margin-left:0}.hero::before{height:520px;width:170vw}}
+</style>
+<section class="hero">
+  <canvas class="sky" id="sky" aria-hidden="true"></canvas>
+  <div class="wrap pitch">
+    <h1>The agent that asks before it acts</h1>
+    <p>Agent Vortex is a personal AI agent you run yourself. It works across WhatsApp, Gmail, your calendar, the web and your shell, and asks you first when a plan would send, change or run something.</p>
+    <div class="go">
+      <a class="pill w" data-cta href="https://github.com/CherukuriPavanKumar/Agent-Vortex"><svg class="gh" aria-hidden="true"><use href="#gh"/></svg>Make it yours</a>
+      <a class="pill g" href="#setup">See the setup</a>
+    </div>
+  </div>
+  <div class="frame" id="frame">
+    <div class="app" role="group" aria-label="Interactive replica of the Agent Vortex web console">
+      <div class="aside">
+        <div class="ahead"><svg class="i" aria-hidden="true"><use href="#mark"/></svg>AgentVortex</div>
+        <div class="fake new" aria-hidden="true"><svg class="i"><use href="#plus"/></svg>New thread</div>
+        <div class="fake find" aria-hidden="true"><svg class="i"><use href="#find"/></svg>Search threads</div>
+        <p aria-hidden="true">Threads<span>3</span></p>
+        <div class="threads" id="threads"></div>
+      </div>
+      <div class="mainp">
+        <div class="mhead"><b id="ttl"></b><div class="stat" id="stat" role="status"><i></i><span></span></div></div>
+        <div class="log" id="log" tabindex="0" aria-label="Conversation"><div></div></div>
+        <div class="type" aria-hidden="true">Message AgentVortex<span><svg class="i"><use href="#up"/></svg></span></div>
+      </div>
+    </div>
+  </div>
+  <div class="tryit" id="tryit" role="group" aria-label="Try a request"></div>
+  <p class="hint">A replica of the real web console with sample data. Nothing is sent.</p>
+</section>
+
+<style>
+.beats{position:relative;margin-top:clamp(28px,5svh,48px);padding-left:26px;display:grid;gap:clamp(14px,2.600svh,24px)}
+.beats::before,.beats::after{content:"";position:absolute;left:0;top:4px;bottom:4px;width:1px;background:var(--hair2)}
+.beats::after{background:var(--hi);transform:scaleY(var(--p,0));transform-origin:top}
+.beats h3{font-size:19px;letter-spacing:-.02em;transition:color .35s}.beats p{max-width:25em;text-wrap:pretty;transition:color .35s}
+.stage{position:relative;display:grid;place-items:center;aspect-ratio:1;width:min(100%,100svh - 116px,640px);margin-inline:auto}
+.stage::before{content:"";position:absolute;inset:-6%;background:radial-gradient(closest-side,rgba(255,255,255,.075),transparent)}
+.stage::after{content:"";position:absolute;inset:-12%;background:radial-gradient(closest-side,rgba(229,153,62,.2),rgba(229,153,62,.05) 60%,transparent);opacity:0;transition:opacity .7s;pointer-events:none}.stage[data-step="2"]:not(.no)::after{opacity:1}
+.stage canvas{z-index:1;position:absolute;inset:0;width:100%;height:100%}
+.req{position:relative;z-index:2;width:min(368px,100%);padding:7px;border-radius:20px;background:rgba(30,30,32,.72);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),0 30px 60px -20px #000;transition:box-shadow .5s,background .5s;font-size:14px}
+.req>div{border-radius:14px;background:var(--canvas);box-shadow:0 0 0 1px #000,inset 0 1px 0 rgba(255,255,255,.08);padding:16px}
+.req q{display:block;quotes:none;color:var(--hi);line-height:1.45;padding-bottom:14px;border-bottom:1px solid var(--hair)}
+.req ul{display:grid;gap:6px;margin:14px 0}
+.req li{display:flex;align-items:center;gap:11px;min-height:40px;padding:0 12px;border-radius:9px;background:var(--side);border:1px solid var(--hair);color:var(--hi);white-space:nowrap}
+.req li>i{font:400 12px var(--mono);color:var(--low)}
+.slot{display:grid;align-items:center;justify-items:end;margin-left:auto}.slot>*{grid-area:1/1;opacity:0;transform:translateY(5px);transition:opacity .35s,transform .45s var(--ease)}
+.slot code{font-size:12px;color:var(--mid)}.slot em{font:400 12px var(--mono);color:var(--mid)}.slot em.top{color:var(--hi)}.slot svg{width:15px;height:15px;color:var(--green)}
+.foot{display:grid;align-items:center;min-height:40px}.foot>*{grid-area:1/1;opacity:0;visibility:hidden;transition:opacity .35s,visibility .35s;color:var(--mid)}
+.foot b{font-weight:500;color:var(--hi)}
+.foot .ask{display:grid;grid-template-columns:1fr 1.600fr;gap:8px}.foot .b{justify-content:center;height:40px;white-space:nowrap}
+.at[data-step="0"] .s0,.at[data-step="1"] .s1,.at[data-step="2"] .s2,.at[data-step="3"] .s3{opacity:1;visibility:visible;transform:none}
+.at[data-step="2"] .req{background:rgba(229,153,62,.1);box-shadow:inset 0 0 0 1px rgba(229,153,62,.38),0 30px 60px -20px #000}
+.at[data-step="2"].no .req{background:rgba(30,30,32,.72);box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+.at.no .foot .ask{opacity:0;visibility:hidden}.foot .nope{transition:none}.at.no .foot .nope{opacity:1;visibility:visible}
+.mini{display:none}
+.how .wrap{position:relative}
+@media(min-width:941px) and (min-height:580px) and (prefers-reduced-motion:no-preference){
+  .how{height:400svh;margin-top:40px;scroll-margin-top:-72px}
+  .pin{position:sticky;top:0;height:100svh;overflow-x:clip;display:grid;align-items:center;padding-top:68px}
+  .pin .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.360fr);gap:clamp(32px,4vw,56px);align-items:center}
+  .beats li h3,.beats li p{color:var(--low)}
+  .how[data-step="0"] li.b0 h3,.how[data-step="1"] li.b1 h3,.how[data-step="2"] li.b2 h3,.how[data-step="3"] li.b3 h3{color:var(--hi)}
+  .how[data-step="0"] li.b0 p,.how[data-step="1"] li.b1 p,.how[data-step="2"] li.b2 p,.how[data-step="3"] li.b3 p{color:#c4c4c8}
+}
+@media(max-width:940px),(max-height:579px),(prefers-reduced-motion:reduce){
+  .how{padding-top:clamp(96px,12.500vw,164px)}.stage{display:none}
+  .beats{padding:0;margin-top:clamp(40px,5vw,64px);grid-template-columns:repeat(2,minmax(0,1fr));gap:44px 16px}.beats::before,.beats::after{display:none}
+  .mini{position:relative;display:grid;place-items:center;height:300px;padding:0 18px;margin-bottom:18px;border-radius:20px;overflow:hidden;border:1px solid var(--hair);background:#0d0d0e}
+  .mini canvas{position:absolute;left:50%;top:50%;width:440px;height:440px;transform:translate(-50%,-50%)}
+}
+@media(max-width:700px){.beats{grid-template-columns:minmax(0,1fr);gap:38px}.mini{height:284px;padding:0 8px}.req li{gap:8px;padding:0 10px}.req .slot code{font-size:11px;letter-spacing:-.045em}.req li>i{display:none}}
+</style>
+<section class="how" id="how" data-step="0"><div class="pin"><div class="wrap">
+  <div>
+    <h2>Every request takes the same four steps. <span>The third one is yours.</span></h2>
+    <ol class="beats" id="beats">
+      <li class="b0"><h3>Plan</h3><p>It writes the steps and names every tool it needs. Nothing runs yet.</p></li>
+      <li class="b1"><h3>Score</h3><p>The riskiest tool in the plan sets the level for all of it.</p></li>
+      <li class="b2"><h3>Ask</h3><p>Medium or high risk stops here until you answer.</p></li>
+      <li class="b3"><h3>Act</h3><p>You see each tool as it runs, and you can stop it.</p></li>
+    </ol>
+  </div>
+  <div class="stage at" id="stage" data-step="0"><canvas id="gauge" aria-hidden="true"></canvas>
+    <div class="req" role="group" aria-label="Example request, simulated"><div>
+      <q>Make a PDF of December sales and send it to Ravi on WhatsApp</q>
+      <ul>
+        <li><i>01</i>Create the PDF<span class="slot"><code class="s0">generate_pdf</code><em class="s1 s2">Low</em><svg class="i s3" aria-hidden="true"><use href="#check"/></svg></span></li>
+        <li><i>02</i>Send it to Ravi<span class="slot"><code class="s0">whatsapp_send_file</code><em class="s1 s2 top">Medium</em><svg class="i s3" aria-hidden="true"><use href="#check"/></svg></span></li>
+      </ul>
+      <div class="foot"><span class="s0">Two steps, two tools</span><span class="s1">Level for this plan: <b>Medium</b></span>
+        <div class="ask s2"><button class="b n" id="hn"><svg class="i" aria-hidden="true"><use href="#x"/></svg>Deny</button><button class="b y" id="hy"><svg class="i" aria-hidden="true"><use href="#check"/></svg>Approve and run</button></div>
+        <span class="nope" id="nope" role="status"></span><span class="s3"><b>Sent to Ravi on WhatsApp</b></span></div>
+    </div></div>
+  </div>
+</div></div></section>
+
+<style>
+.panel{margin-top:clamp(40px,5vw,60px);border-radius:20px;border:1px solid var(--hair);background:#101011;box-shadow:inset 0 1px 0 rgba(255,255,255,.05);overflow:hidden}
+.phead,.tools li{display:grid;grid-template-columns:minmax(0,1.080fr) minmax(0,1fr)}
+.phead{height:46px;font-size:13px;color:var(--low);border-bottom:1px solid var(--hair)}.phead>*{display:flex;align-items:center;padding:0 24px}
+.phead code,.tools .ln{background:#0b0b0c;border-left:1px solid var(--hair)}.phead code{font-size:13px;color:var(--mid)}
+.tools li+li button{border-top:1px solid rgba(237,237,237,.05)}
+.tools button{display:flex;align-items:center;gap:15px;width:100%;min-height:56px;padding:0 24px;transition:background .15s}
+.tools button:focus-visible{outline-offset:-3px}.tools li:hover button{background:rgba(255,255,255,.025)}
+.tools svg{color:var(--low)}.tools b{font-weight:500;color:var(--hi)}
+.tools .st{margin-left:auto;font-size:13px;color:var(--low);white-space:nowrap;transition:color .2s}[aria-checked=true] .st{color:var(--hi)}
+.sw{flex:none;width:42px;height:25px;border-radius:99px;padding:3px;background:#2b2b2e;box-shadow:inset 0 1px 3px rgba(0,0,0,.6),0 0 0 1px var(--hair);transition:background .25s}
+.sw::after{content:"";display:block;width:19px;height:19px;border-radius:50%;background:linear-gradient(#a9a9ae,#85858b);box-shadow:0 1px 3px rgba(0,0,0,.6);transition:transform .3s var(--ease),background .25s}
+[aria-checked=true] .sw{background:#ededed}[aria-checked=true] .sw::after{transform:translateX(17px);background:linear-gradient(#3a3a3d,#19191b)}
+.ln{position:relative;display:flex;align-items:center;padding:0 24px;font:400 14px var(--mono);color:var(--low);white-space:pre;transition:background .3s}
+.ln b{font-weight:400;color:var(--mid)}.ln em{font-style:normal;color:var(--low);transition:color .2s}.ln em.on{color:var(--hi)}
+.ln.new{background:#19191b}.ln.new::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--hi)}
+.ln.new em{animation:word .45s var(--ease)}@keyframes word{from{opacity:0;transform:translateY(7px)}}
+.file{display:none;gap:4px 16px;flex-wrap:wrap;padding:16px 18px;border-top:1px solid var(--hair);background:#0b0b0c;font:400 13px var(--mono);color:var(--low)}.file b{font-weight:400;color:var(--hi)}
+.under{margin-top:20px;font-size:15px;color:var(--low);max-width:46em}
+@media(max-width:860px){.phead{display:none}.tools li{grid-template-columns:minmax(0,1fr)}.tools .ln{display:none}.file{display:flex}.tools button{padding-inline:18px;gap:13px}}
+@media(max-width:400px){.tools .st{display:none}.tools .sw{margin-left:auto}}
+</style>
+<section class="sec" id="rules"><div class="wrap">
+  <h2>You decide what it can do alone. <span>One word in a file changes the rule.</span></h2>
+  <div class="panel">
+    <div class="phead" aria-hidden="true"><span>Ask me first</span><code>nodes/risk.py</code></div>
+    <ul class="tools" id="tools"></ul>
+    <div class="file" role="status"><span>nodes/risk.py</span><b id="line"></b></div>
+  </div>
+  <p class="under">These are the defaults. The switches only preview the edit: in your copy, you change the word in the file. A tool you add without a level asks first.</p>
+</div></section>
+
+<style>
+#one{overflow-x:clip}.one{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.300fr);gap:clamp(40px,5vw,80px);align-items:center}
+.one h2+p{margin-top:22px;font-size:17px;max-width:25em}
+.spec{margin-top:32px;border-top:1px solid var(--hair)}.spec li{display:flex;justify-content:space-between;gap:20px;padding:12px 0;border-bottom:1px solid var(--hair);font-size:15px}.spec b{font-weight:400;color:var(--hi);text-align:right}
+.bench{position:relative;display:grid;justify-items:center;perspective:1400px}
+.bench::before{content:"";position:absolute;inset:-16% -14%;background:radial-gradient(closest-side,rgba(255,255,255,.1),rgba(255,255,255,.03) 55%,transparent);pointer-events:none}
+.bench::after{content:"";position:absolute;left:12%;right:12%;bottom:46px;height:46px;border-radius:50%;background:radial-gradient(closest-side,#000,transparent);pointer-events:none}
+.dev{position:relative;z-index:1;width:min(540px,100%);padding:clamp(16px,4.600vw,26px) clamp(16px,4.600vw,26px) clamp(18px,4.600vw,26px);border-radius:clamp(38px,9vw,54px);
+  background:linear-gradient(160deg,#48484c 0%,#29292b 16%,#18181a 55%,#222224 100%);
+  box-shadow:inset 0 1.500px 1px rgba(255,255,255,.42),inset 1.500px 0 1px rgba(255,255,255,.12),inset -1px 0 1px rgba(255,255,255,.05),inset 0 -3px 4px rgba(0,0,0,.75),0 0 0 1px #000,0 4px 0 1px #0a0a0b,0 70px 80px -40px #000,0 28px 50px -12px rgba(0,0,0,.85);
+  transform:rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .5s var(--ease)}
+.dev::before{content:"";position:absolute;inset:5px;border-radius:inherit;border:1px solid rgba(255,255,255,.045);pointer-events:none}
+.glass{position:relative;padding:clamp(9px,2.400vw,14px);border-radius:clamp(22px,5.600vw,32px);background:#030303;box-shadow:inset 0 1px 6px #000,0 1px 0 rgba(255,255,255,.15)}
+.glass canvas{display:block;width:100%;aspect-ratio:4/3;border-radius:clamp(10px,2.600vw,16px)}
+.glass::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(calc(126deg + var(--ry,0deg)*2),rgba(255,255,255,.085),rgba(255,255,255,.018) 32%,transparent 32.500%);pointer-events:none}
+.caps{display:grid;grid-template-columns:repeat(3,1fr);margin-top:clamp(16px,3vw,24px)}
+.caps button{display:grid;justify-items:center;gap:11px;font-size:13px;color:var(--mid);touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#k0{touch-action:none}
+.caps i{width:clamp(60px,15vw,70px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 50% 20%,#515156,#2c2c2f 56%,#1b1b1d);box-shadow:inset 0 1.500px 1px rgba(255,255,255,.38),inset 0 -4px 6px rgba(0,0,0,.5),0 0 0 4px #0c0c0d,0 0 0 5px rgba(255,255,255,.08),0 9px 14px -2px #000;transition:transform .1s,box-shadow .1s,background .3s}
+.caps button:active i,.caps button.down i{transform:translateY(2px) scale(.96);box-shadow:inset 0 3px 7px #000,0 0 0 4px #0c0c0d,0 0 0 5px rgba(255,255,255,.08)}
+.caps button.lit i{background:radial-gradient(circle at 50% 20%,#ffc577,#e5993e 56%,#ad681b)}.caps button.lit:not(.down) i{box-shadow:inset 0 1.500px 1px rgba(255,255,255,.6),inset 0 -4px 6px rgba(90,45,0,.5),0 0 0 4px #0c0c0d,0 0 0 5px rgba(255,255,255,.08),0 0 36px rgba(229,153,62,.42)}.caps button.lit{color:var(--hi)}
+.caps button:focus-visible{outline-offset:6px;border-radius:14px}
+.bench figcaption{position:relative;z-index:1;margin-top:46px;font-size:14px;color:var(--low);text-align:center;text-wrap:balance}.bench figcaption b{font-weight:500;color:var(--hi)}
+@media(max-width:900px){.one{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="sec" id="one"><div class="wrap one">
+  <div>
+    <h2>Say it out loud. <span>Approve it with a real key.</span></h2>
+    <p>Vortex One is an optional handheld you can build. Hold a key, speak, and read the answer as it arrives. When a plan needs you, the screen turns amber and two keys become Approve and Deny.</p>
+    <ul class="spec">
+      <li>Board<b>ESP32-S3</b></li><li>Screen<b>2.4 inch, 320 × 240</b></li><li>Voice<b>Hold to talk</b></li><li>Time to approve<b>60 seconds</b></li><li>Touch and speaker<b>Still in progress</b></li>
+    </ul>
+  </div>
+  <figure class="bench" id="bench">
+    <div class="dev" id="dev">
+      <div class="glass"><canvas id="lcd" width="640" height="480" role="img" aria-label="Handheld screen"></canvas></div>
+      <div class="caps"><button id="k0" aria-label="Talk, hold to speak"><i></i>Talk</button><button id="k1"><i></i>Approve</button><button id="k2"><i></i>Deny</button></div>
+      <span class="sr" id="lcdsay" role="status"></span>
+    </div>
+    <figcaption><b>Hold Talk to try it.</b> A drawing with sample replies. Your microphone stays off.</figcaption>
+  </figure>
+</div></section>
+
+<style>
+.bento{display:grid;grid-template-columns:minmax(0,1.220fr) minmax(0,1fr);gap:16px;margin-top:clamp(40px,5vw,60px)}
+.bento>li{display:flex;flex-direction:column;justify-content:space-between;gap:26px;padding:28px;border-radius:20px;border:1px solid var(--hair);background:linear-gradient(180deg,#131314,#0c0c0d);box-shadow:inset 0 1px 0 rgba(255,255,255,.05);overflow:hidden}
+.bento>li:first-child{grid-row:span 2;padding:36px}
+.bento p{font-size:17px;line-height:1.45;letter-spacing:-.015em;max-width:29em}.bento strong{color:var(--hi);font-weight:500}
+.night{position:relative;display:grid;gap:26px;padding-left:26px;font-size:14px}
+.night::before{content:"";position:absolute;left:3px;top:10px;bottom:0;width:1px;background:linear-gradient(var(--hair2) 60%,transparent)}
+.night>li{position:relative}.night>li::before{content:"";position:absolute;left:-26px;top:7px;width:7px;height:7px;border-radius:50%;background:#55555a;box-shadow:0 0 0 4px #111112}
+.night>li:last-child::before{background:var(--amber)}
+.night span{display:flex;justify-content:space-between;gap:12px;color:var(--mid)}.night time{font:400 13px/1.6 var(--mono);color:var(--low)}.night>li:last-child>span{color:var(--hi)}
+.night .gate{margin-top:14px;padding:16px}.night .gate footer div{width:100%}.night .gate .b{flex:1;justify-content:center;white-space:nowrap}
+.facts{display:flex;flex-wrap:wrap;gap:8px}.facts span{padding:9px 14px;border-radius:99px;background:var(--card);border:1px solid var(--hair);box-shadow:inset 0 1px 0 rgba(255,255,255,.05);color:var(--hi);font-size:14px}
+.pile{display:grid;gap:8px}.pile .doc{margin:0;max-width:none;min-height:50px}.pile .doc+.doc{opacity:.6}
+@media(max-width:480px){.night .gate{margin-left:-26px}.night .gate em{display:none}.night .gate .b{padding:0 8px}}
+@media(max-width:860px){.bento{grid-template-columns:minmax(0,1fr)}.bento>li,.bento>li:first-child{padding:24px 20px}}
+</style>
+<section class="sec"><div class="wrap">
+  <h2>It keeps its place. <span>So you don’t have to repeat yourself.</span></h2>
+  <ul class="bento">
+    <li><ul class="night" aria-hidden="true"><li><span>Plan paused<time>Mon 23:41</time></span></li><li><span>Backend restarted<time>Tue 02:00</time></span></li><li><span>Still waiting for you<time>Tue 08:12</time></span>
+      <div class="gate"><header><svg class="i"><use href="#shield"/></svg>Approval required<em>Medium risk</em></header><ol><li><i>01</i>Email the invoice to Meera</li></ol><footer><div><span class="b n">Deny</span><span class="b y">Approve and run</span></div></footer></div></li></ul>
+      <p><strong>A paused plan stays paused.</strong> It is saved in your database, so in the web console it survives a reload or a restart. Pick it up in the morning.</p></li>
+    <li><div class="facts" aria-hidden="true"><span>Prefers short replies</span><span>Sends reports as PDF</span><span>Building a weather station</span></div>
+      <p><strong>It remembers you.</strong> Lasting facts are saved in your own database and used in later chats.</p></li>
+    <li><div class="pile" aria-hidden="true"><div class="doc"><svg class="i"><use href="#file"/></svg><b>december-sales.pdf</b><div class="tag"><svg class="i"><use href="#down"/></svg>Download</div></div><div class="doc"><svg class="i"><use href="#file"/></svg><b>expenses.xlsx</b></div></div>
+      <p><strong>It hands you the file.</strong> PDFs and spreadsheets it makes are ready to download in the thread.</p></li>
+  </ul>
+</div></section>
+
+<style>
+.paper{margin-top:clamp(104px,12.500vw,164px);background:#ededed;color:#55555a;border-radius:clamp(24px,3vw,40px);padding-block:clamp(72px,9vw,120px)}
+.paper h2{color:#141415}.paper h2 span{color:#6c6c72}
+.paper :focus-visible{outline-color:#141415}
+.two{display:grid;grid-template-columns:minmax(0,1.320fr) minmax(0,1fr);gap:clamp(40px,5vw,72px);margin-top:clamp(40px,5vw,60px);align-items:start}
+.sh{border-radius:20px;background:#141415;color:var(--mid);box-shadow:0 0 0 1px #000,inset 0 1px 0 rgba(255,255,255,.12),0 50px 70px -36px rgba(0,0,0,.55);overflow:hidden}
+.sh li{padding:20px 22px 22px}.sh li+li{border-top:1px solid var(--hair)}
+.sh li>div{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:40px}
+.sh h3{font-size:16px;letter-spacing:-.012em}.sh h3 i{font:400 13px var(--mono);color:var(--low);margin-right:12px}
+.sh button{min-height:38px;min-width:84px;padding:0 16px;border-radius:99px;font-weight:500;font-size:14px;text-align:center;color:var(--hi);background:rgba(255,255,255,.08);transition:background .15s}.sh button:hover{background:rgba(255,255,255,.15)}
+.sh button.w{color:#141415;background:#ededed}.sh button.w:hover{background:#fff}
+.sh :focus-visible{outline-color:var(--hi)}
+pre{margin-top:10px;font:400 13.500px/1.900 var(--mono);letter-spacing:-.02em;color:var(--hi);white-space:pre-wrap;overflow-wrap:anywhere}pre span{color:var(--low)}
+.sh p{margin-top:10px;font-size:14px}.sh p code{color:var(--hi)}.sh a{color:var(--hi);text-underline-offset:3px}
+.need{margin-top:24px;font-size:15px;max-width:38em}.need a{color:#141415;text-underline-offset:3px}
+.mod{border-top:1px solid #cfcfd2}.mod li{padding:17px 0;border-bottom:1px solid #cfcfd2;font-size:15px}
+.mod div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 16px;margin-bottom:2px}.mod h3{color:#141415;font-size:17px;letter-spacing:-.015em}.mod code{font-size:13px;color:#5c5c61}
+@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}}@media(max-width:560px){.sh li{padding:16px 16px 18px}pre{font-size:13px;line-height:1.75}}
+</style>
+<section class="paper" id="setup"><div class="wrap">
+  <h2>Clone it. Then change it <span>until it feels like yours.</span></h2>
+  <div class="two">
+    <div>
+      <ol class="sh">
+        <li><div><h3><i>1</i>Get the code</h3><button class="w" data-copy="c1" aria-label="Copy the clone commands">Copy</button></div>
+<pre id="c1">git clone https://github.com/CherukuriPavanKumar/Agent-Vortex.git
+cd Agent-Vortex
+cp .env.example .env</pre></li>
+        <li><div><h3><i>2</i>Add your keys to <code>.env</code></h3></div>
+<pre>OPENROUTER_API_KEY=<span>your key</span>
+WHATSAPP_MCP_TOKEN=<span>any long random string</span></pre></li>
+        <li><div><h3><i>3</i>Start it</h3><button data-copy="c3" aria-label="Copy the start command">Copy</button></div>
+<pre id="c3">docker compose up -d --build</pre>
+          <p>Then open <code>localhost:3000</code> for the console, and <code>localhost:8765/pair</code> to link WhatsApp.</p></li>
+      </ol>
+      <p class="need">You need Docker with Compose v2 and an OpenRouter key. Gmail and Calendar are optional and use your own Google OAuth client. The <a href="https://github.com/CherukuriPavanKumar/Agent-Vortex#getting-started">README</a> covers both.</p>
+    </div>
+    <ul class="mod">
+      <li><div><h3>Swap the model</h3><code>config.yaml</code></div>Any OpenRouter model with tool calling and structured output.</li>
+      <li><div><h3>Add a tool</h3><code>tools/</code></div>Write a Python function, register it and give it a level.</li>
+      <li><div><h3>Set the rules</h3><code>nodes/risk.py</code></div>Choose what runs alone and what asks first.</li>
+      <li><div><h3>Change its voice</h3><code>nodes/executor.py</code></div>Its name, manner and reply length live in one prompt.</li>
+      <li><div><h3>Build the handheld</h3><code>firmware/</code></div>Firmware, pin map and wiring notes are included.</li>
+    </ul>
+  </div>
+</div></section>
+<span class="sr" id="said" role="status"></span>
+
+<style>
+.know{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.500fr);gap:36px clamp(40px,6vw,96px)}
+.know h2{font-size:clamp(26px,2.600vw,34px)}
+.know ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 40px;font-size:15px}.know h3{font-size:16px;margin-bottom:5px;letter-spacing:-.012em}
+@media(max-width:820px){.know{grid-template-columns:minmax(0,1fr)}}@media(max-width:520px){.know ul{grid-template-columns:minmax(0,1fr);gap:26px}}
+.close{position:relative;isolation:isolate;overflow:clip;display:grid;place-items:center;min-height:min(820px,100svh);margin-top:clamp(40px,6vw,80px)}
+.close{padding-top:40px}.close::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(var(--page),transparent 18%,transparent 82%,var(--page))}
+.eye{width:min(580px,86vw,100svh - 150px);aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;text-align:center}
+.eye h2{font-size:clamp(28px,4.400vw,54px);line-height:1.02;letter-spacing:-.045em;max-width:7em}
+footer.f{border-top:1px solid var(--hair);padding:28px 0 36px;font-size:14px}.f .wrap{display:flex;flex-wrap:wrap;gap:10px 26px;align-items:baseline}.f p{margin-right:auto}.f a{text-decoration:none;padding-block:6px}.f a:hover{color:var(--hi)}
+</style>
+<section class="sec" id="limits"><div class="wrap know">
+  <h2>Good to know <span>before you run it.</span></h2>
+  <ul>
+    <li><h3>It is made for one person</h3>There are no user accounts, and memory belongs to whoever runs it. Give each person their own copy.</li>
+    <li><h3>Keep it off the open internet</h3>The API has no password until you set <code>AGENT_PASSWORD</code>, and there has been no security audit.</li>
+    <li><h3>Approval covers the plan</h3>It checks the tools a plan names, not every call made afterwards. Treat it as a guardrail, not a sandbox.</li>
+    <li><h3>You pay for the model</h3>Requests go to OpenRouter on your key, with the messages and pages the agent reads for you.</li>
+  </ul>
+</div></section>
+<section class="close" id="close">
+  <canvas class="sky" id="sky2" aria-hidden="true"></canvas>
+  <div class="eye" id="eye"><h2>Run your own Vortex</h2><a class="pill w" data-cta href="https://github.com/CherukuriPavanKumar/Agent-Vortex"><svg class="gh" aria-hidden="true"><use href="#gh"/></svg>Make it yours</a></div>
+</section>
+</main>
+<footer class="f"><div class="wrap"><p>Built by Pavan Kumar Cherukuri</p><a href="https://github.com/CherukuriPavanKumar/Agent-Vortex">GitHub</a><a href="https://pavankumar-silk.vercel.app/">Portfolio</a></div></footer>
+
+<script>
+{
+const $ = id => document.getElementById(id), TAU = Math.PI * 2;
+const still = matchMedia('(prefers-reduced-motion:reduce)');
+/* Runs draw(time) every frame while el is on screen and motion is allowed. */
+const animate = (el, draw) => {
+  let seen = false, id = 0; const frame = time => { id = requestAnimationFrame(frame); draw(time); };
+  const set = () => { cancelAnimationFrame(id); id = 0; if (seen && !still.matches) id = requestAnimationFrame(frame); };
+  new IntersectionObserver(es => { seen = es.at(-1).isIntersecting; set(); }).observe(el); still.addEventListener('change', set);
+};
+const icon = n => `<svg class="i" aria-hidden="true"><use href="#${n}"/></svg>`;
+
+/* Canted blades, from firmware/components/vortex_core/vortex_ring.c */
+function blades(g, x, y, R, n, style, width) {
+  g.lineCap = 'round'; g.lineWidth = width;
+  for (let i = 0; i < n; i++) {
+    const a = i / n * TAU - TAU / 4; g.strokeStyle = style(i); g.beginPath();
+    g.moveTo(x + Math.cos(a - .279) * R * .64, y + Math.sin(a - .279) * R * .64); g.lineTo(x + Math.cos(a) * R, y + Math.sin(a) * R); g.stroke();
+  }
+}
+blades($('logo').getContext('2d'), 39, 39, 36, 26, () => '#ededed', 3);
+
+/* The vortex: a disc of light streaks that can gather into the 60-blade ring.
+   Streak motion adapted from "Flux Vortex" by Meng To (https://21st.dev/@mengto/components/flux-vortex),
+   rewritten for plain WebGL with no libraries.
+
+   Flux Vortex: MIT License, Copyright (c) 2026 Meng To. Permission is hereby granted, free of charge,
+   to any person obtaining a copy of this software and associated documentation files (the "Software"),
+   to deal in the Software without restriction, including without limitation the rights to use, copy,
+   modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+   persons to whom the Software is furnished to do so, subject to the following conditions: The above
+   copyright notice and this permission notice shall be included in all copies or substantial portions
+   of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+   INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+   NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES
+   OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+   CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
+const VERT = `
+attribute vec4 a; /* radius, angle, speed, lift */
+attribute vec4 b; /* blade, along, across, random */
+attribute float k; /* 0 head to 1 tail */
+uniform vec2 res, mid, axes, look; uniform float phase, t, form, born, bright, amber, dpr;
+varying vec3 col;
+const float TAU = 6.2831853;
+void main() {
+  float ang = a.y + phase * a.z * .5 / (.35 + a.x) - k * (.16 + .34 * b.w) / (.45 + a.x * .8);
+  float r = a.x * mix(1.5, 1., born) + sin(t * .5 + b.w * 40.) * .01;
+  vec2 p = vec2(cos(ang), sin(ang)) * r;
+  float lift = a.w;
+  float e = smoothstep(0., 1., clamp(form * 1.6 - b.w * .6, 0., 1.));
+  float th = b.x / 60. * TAU + (1. - e) * 1.6 + t * .025;
+  vec2 root = vec2(cos(th - .2), sin(th - .2)) * .76, tip = vec2(cos(th), sin(th)) * 1.02;
+  vec2 d = normalize(tip - root);
+  vec2 q = mix(root, tip, b.y) + vec2(-d.y, d.x) * b.z * .0105;
+  p = mix(p, q, e); lift *= 1. - e;
+  float ca = cos(look.x * .22), sa = sin(look.x * .22);
+  p = mat2(ca, sa, -sa, ca) * p;
+  float persp = 1. + p.y * .13 * step(axes.y, axes.x * .9);
+  vec2 px = mid + vec2(p.x * axes.x, -p.y * axes.y * (1. + look.y * .12) + lift * axes.x) * persp;
+  gl_Position = vec4(px / res * 2. - 1., 0., 1.);
+  gl_PointSize = 1.;
+  float edge = smoothstep(2.5, 1.1, a.x) * smoothstep(.42, .8, a.x);
+  float flow = (1. - k) * (1. - .35 * k) * edge * (.11 + .78 * b.w * b.w * b.w) * born;
+  float glint = .5 + .5 * cos(th - t * .45);
+  float ring = mix(.055, .15, pow(glint, 3.));
+  vec3 tone = mix(vec3(.90, .91, .94), vec3(1., .60, .24), amber);
+  col = tone * mix(flow * bright, ring, e);
+}`;
+const FRAG = `precision mediump float; varying vec3 col; void main() { gl_FragColor = vec4(col, 1.); }`;
+
+function Vortex(canvas, eye, reach) {
+  const v = { form: 0, amber: 0, speed: 1, bright: 1 };
+  const gl = canvas.getContext('webgl', { alpha: false, antialias: true, powerPreference: 'low-power' });
+  if (!gl) { canvas.remove(); return v; }
+  const prog = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(prog, s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(s)); canvas.remove(); return v; }
+  }
+  gl.linkProgram(prog); gl.useProgram(prog);
+  const SEG = 9, VERTS = SEG * 2, count = innerWidth < 760 ? 2600 : 4400, R = Math.random;
+  const data = new Float32Array(count * VERTS * 9); let o = 0;
+  for (let s = 0; s < count; s++) {
+    const r = .5 + R() ** 1.25 * 2, ang = R() * TAU, w = .5 + R() * .6, lift = (R() - .5) * .07 * r;
+    const blade = s % 60, from = R() * .5, across = R() * 2 - 1, rnd = R();
+    for (let j = 0; j < SEG; j++) for (const at of [j / SEG, (j + 1) / SEG]) { data.set([r, ang, w, lift, blade, from + at * .5, across, rnd, at], o); o += 9; }
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  for (const [n, size, off] of [['a', 4, 0], ['b', 4, 16], ['k', 1, 32]]) { const at = gl.getAttribLocation(prog, n); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, size, gl.FLOAT, false, 36, off); }
+  const u = {}; for (const n of ['res', 'mid', 'axes', 'look', 'phase', 't', 'form', 'born', 'bright', 'amber']) u[n] = gl.getUniformLocation(prog, n);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.clearColor(10 / 255, 10 / 255, 11 / 255, 1);
+  const now = { form: 0, amber: 0, speed: 1, bright: 1, born: still.matches ? 1 : 0, x: 0, y: 0 };
+  let phase = 9, last = 0, look = [0, 0], box;
+  const measure = () => {
+    const d = Math.min(devicePixelRatio || 1, 1.5), c = canvas.getBoundingClientRect(), e = eye.getBoundingClientRect();
+    canvas.width = Math.round(c.width * d); canvas.height = Math.round(c.height * d); gl.viewport(0, 0, canvas.width, canvas.height);
+    box = [(e.left + e.width / 2 - c.left) * d, canvas.height - (e.top + e.height / 2 - c.top) * d, ...reach(e.width, e.height).map(n => n * d)];
+  };
+  const draw = time => {
+    const dt = Math.min((time - last) / 1000, .05); last = time;
+    const ease = (key, rate) => now[key] += (v[key] - now[key]) * (still.matches ? 1 : 1 - Math.exp(-dt * rate));
+    now.form += still.matches ? v.form - now.form : Math.max(-dt * .9, Math.min(dt * .7, v.form - now.form));
+    ease('amber', 3.5); ease('speed', 2.5); ease('bright', 2.5);
+    now.born += (1 - now.born) * (1 - Math.exp(-dt * 2.4)); now.x += (look[0] - now.x) * .04; now.y += (look[1] - now.y) * .04;
+    phase += dt * now.speed;
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(u.res, canvas.width, canvas.height); gl.uniform2f(u.mid, box[0], box[1]); gl.uniform2f(u.axes, box[2], box[3]); gl.uniform2f(u.look, now.x, now.y);
+    gl.uniform1f(u.phase, phase); gl.uniform1f(u.t, time / 1000);
+    for (const n of ['form', 'born', 'bright', 'amber']) gl.uniform1f(u[n], now[n]);
+    gl.drawArrays(gl.LINES, 0, count * VERTS);
+  };
+  v.paint = () => { if (still.matches && box) draw(4000); };
+  const size = new ResizeObserver(() => { measure(); if (!still.matches) draw(last || 1); v.paint(); }); size.observe(canvas); size.observe(eye);
+  addEventListener('pointermove', e => { if (e.pointerType === 'mouse') look = [e.clientX / innerWidth - .5, e.clientY / innerHeight - .5]; });
+  measure();
+  animate(canvas, draw); v.paint(); return v;
+}
+/* In the hero the disc is a tilted halo around the console; at the end it gathers into the ring. */
+const sky = Vortex($('sky'), $('frame'), (w, h) => [w * .5 * 1.29, h * .5 * 1.2]);
+const end = Vortex($('sky2'), $('eye'), w => [w * .5 * 1.02, w * .5 * 1.02]); end.speed = .7;
+const arrive = new IntersectionObserver(es => { end.form = es[0].isIntersecting ? 1 : 0; end.paint?.(); }, { threshold: .5 }); arrive.observe($('eye'));
+
+/* The console replica. Labels and risk levels match the real one. */
+const demos = [
+  { name: 'Sales PDF for Ravi', ask: 'Make a PDF of December sales and send it to Ravi on WhatsApp', risk: 'medium',
+    plan: ['Create the PDF from the December figures', 'Send it to Ravi on WhatsApp'], tools: ['generate_pdf', 'whatsapp_send_file'],
+    steps: [['Create PDF', 'december-sales.pdf'], ['Send file on WhatsApp', 'Ravi']], say: 'Done. I made the PDF and sent it to Ravi on WhatsApp.', file: 'december-sales.pdf' },
+  { name: 'This week’s calendar', ask: 'What’s on my calendar this week?', risk: 'low',
+    steps: [['Check calendar', 'this week']], say: [['Wed 11:00', 'Design review'], ['Thu 16:30', 'Call with Meera'], ['Sat 09:00', 'Badminton']] },
+  { name: 'Old log files', ask: 'Delete log files older than a month', risk: 'high',
+    plan: ['Find .log files older than 30 days and delete them'], tools: ['terminal_tool'],
+    steps: [['Run command', 'find logs -name "*.log" -mtime +30 -delete']], say: 'Done. The old log files are gone.' }
+];
+const looks = { flow: { form: 0, amber: 0, speed: 1.4, bright: 1.15 }, ask: { form: 0, amber: 1, speed: .22, bright: 1.7 }, run: { form: 0, amber: 0, speed: 4, bright: 1.5 }, rest: { form: 0, amber: 0, speed: .7, bright: 1 }, deny: { form: 0, amber: 0, speed: .15, bright: .4 } };
+const list = $('log').firstElementChild; let timers = [];
+const later = (ms, f) => timers.push(setTimeout(f, ms));
+const add = (tag, cls, html = '') => { const n = document.createElement(tag); n.className = cls; n.innerHTML = html; list.append(n); $('log').scrollTop = 1e5; return n; };
+const state = (look, text, cls = '') => { Object.assign(sky, looks[look]); sky.paint?.(); $('stat').className = 'stat ' + cls; $('stat').lastElementChild.textContent = text; $('frame').classList.toggle('ask', look === 'ask'); };
+function run(d) {
+  state('run', 'Executing', 'busy');
+  const ul = add('ul', 'steps');
+  d.steps.forEach(([label, detail], i) => {
+    later(i * 1300, () => { const li = document.createElement('li'); li.className = 'r'; li.innerHTML = icon('spin') + `<span>${label}</span><code>${detail}</code>`; ul.append(li); $('log').scrollTop = 1e5;
+      later(1050, () => { li.className = ''; li.querySelector('svg').outerHTML = icon('check'); }); });
+  });
+  later(d.steps.length * 1300 + 150, () => {
+    add('div', 'say', Array.isArray(d.say) ? '<ul>' + d.say.map(([a, b]) => `<li><span>${a}</span>${b}</li>`).join('') + '</ul>' : d.say);
+    if (d.file) add('div', 'doc', icon('file') + `<b>${d.file}</b><div class="tag" aria-hidden="true">${icon('down')}Download</div>`);
+    state('rest', 'Ready');
+  });
+}
+function play(i, first) {
+  const d = demos[i]; timers.forEach(clearTimeout); timers = []; list.innerHTML = '';
+  for (const box of ['threads', 'tryit']) [...$(box).querySelectorAll('button')].forEach((b, j) => b.setAttribute('aria-pressed', i === j));
+  $('ttl').textContent = d.name; state('flow', 'Executing', 'busy');
+  add('div', 'me', d.ask); add('div', 'who', icon('mark') + 'AgentVortex');
+  const wait = add('div', 'say dim', 'Planning');
+  later(first ? 1700 : 1300, () => {
+    wait.remove();
+    if (d.risk === 'low') return run(d);
+    const g = add('section', 'gate' + (d.risk === 'high' ? ' high' : ''), `<header>${icon('shield')}Approval required<em>${d.risk === 'high' ? 'High' : 'Medium'} risk</em></header>
+      <ol>${d.plan.map((p, n) => `<li><i>0${n + 1}</i>${p}</li>`).join('')}</ol>
+      <footer>${d.tools.map(n => `<code>${n}</code>`).join('')}<div><button class="b n">${icon('x')}Deny</button><button class="b y">${icon('check')}Approve and run</button></div></footer>`);
+    state('ask', 'Clearance pending', 'hold');
+    g.querySelector('.y').onclick = () => { g.remove(); run(d); $('log').focus({ preventScroll: true }); };
+    g.querySelector('.n').onclick = () => { g.remove(); add('div', 'say', 'Plan cancelled.'); state('deny', 'Ready'); $('log').focus({ preventScroll: true }); };
+  });
+}
+demos.forEach((d, i) => {
+  const b = document.createElement('button'); b.innerHTML = icon('msg') + `<span>${d.name}</span>`; b.onclick = () => play(i); $('threads').append(b);
+  const c = document.createElement('button'); c.textContent = ['Send a file', 'Check the calendar', 'Run a command'][i]; c.onclick = () => play(i); $('tryit').append(c);
+});
+play(0, true);
+
+/* Permissions. Defaults follow nodes/risk.py. */
+const tools = [
+  ['web', 'Read web pages', 'browser_read', 0], ['point', 'Click and type on pages', 'browser_interaction', 1],
+  ['mail', 'Read Gmail', 'gmail_read', 0], ['mail', 'Send email', 'gmail_send', 1],
+  ['cal', 'Check your calendar', 'calendar_read', 0], ['cal', 'Add calendar events', 'calendar_write', 1],
+  ['msg', 'Read WhatsApp chats', 'whatsapp_read_messages', 0], ['msg', 'Send WhatsApp messages', 'whatsapp_send_message', 1],
+  ['file', 'Create PDFs', 'generate_pdf', 0], ['term', 'Run shell commands', 'terminal_tool', 2]
+];
+const word = level => ['low', 'medium', 'high'][level]; let edited;
+for (const [ic, label, name, level] of tools) {
+  const li = document.createElement('li'), b = document.createElement('button'), ln = document.createElement('div'); let on = level > 0;
+  b.setAttribute('role', 'switch'); b.setAttribute('aria-label', `${label}: ask first`); ln.className = 'ln'; ln.setAttribute('aria-hidden', 'true');
+  b.innerHTML = icon(ic) + `<b>${label}</b><span class="st"></span><i class="sw"></i>`;
+  const show = () => { const w = word(on ? level || 1 : 0); b.setAttribute('aria-checked', on); b.querySelector('.st').textContent = on ? 'Asks first' : 'Runs alone'; ln.innerHTML = `<b>"${name}"</b>: <em class="${on ? 'on' : ''}">"${w}"</em>,`; return `"${name}": "${w}",`; };
+  b.onclick = () => { on = !on; $('line').textContent = show(); edited?.classList.remove('new'); edited = ln; ln.classList.add('new'); }; show(); li.append(b, ln); $('tools').append(li);
+}
+$('line').textContent = '"gmail_send": "medium",';
+
+/* The four steps. Scroll moves one request through the pipeline; the ring shows its state. */
+{
+  const how = $('how'), stage = $('stage'), beats = $('beats'), COL = { white: [237, 237, 240], amber: [232, 152, 56] };
+  const comet = (i, head, len) => { const d = ((head - i) % 60 + 60) % 60; return d < len ? 1 - d / len : 0; };
+  /* Brightness of blade i in each step; k is how far through the step we are. Blade 0 points up. */
+  const lum = (step, k, i, T, no) => {
+    if (step === 0) return i < k * 72 ? .8 : .08;
+    if (step === 1) return (i + 10) % 60 < 20 ? .95 : .13;
+    if (step === 2) return no ? .07 : .9 + .1 * Math.sin(T * 2.2);
+    return Math.max(.12, comet(i, T * 34, 20), comet(i, T * 34 + 30, 20), i < (k - .45) * 120 ? .9 : 0);
+  };
+  const gap = i => (i + 10) % 20 === 0;      /* splits the ring into Low, Medium and High */
+  function ring(canvas, css, dpr, labels) {
+    canvas.width = canvas.height = Math.round(css * dpr); const g = canvas.getContext('2d'), c = css / 2, R = css * .435;
+    const on = new Float32Array(60), len = new Float32Array(60).fill(1); let amber = 0, names = 0;
+    return (step, k, T, ease, no) => {
+      g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, css, css); g.lineCap = 'round';
+      amber += ((step === 2 && !no ? 1 : 0) - amber) * ease; names += ((step === 1 ? 1 : 0) - names) * ease;
+      const col = COL.white.map((v, i) => v + (COL.amber[i] - v) * amber | 0);
+      for (let i = 0; i < 60; i++) {
+        on[i] += (lum(step, k, i, T, no) - on[i]) * ease; len[i] += ((step === 1 && gap(i) ? 0 : 1) - len[i]) * ease;
+        if (len[i] < .04) continue;
+        const a = i / 60 * TAU - TAU / 4, x0 = c + Math.cos(a - .24) * R * .7, y0 = c + Math.sin(a - .24) * R * .7, x1 = x0 + (c + Math.cos(a) * R - x0) * len[i], y1 = y0 + (c + Math.sin(a) * R - y0) * len[i];
+        const f = g.createLinearGradient(x0, y0, x1, y1), l = on[i]; f.addColorStop(0, `rgba(${col},${l * .18})`); f.addColorStop(1, `rgba(${col},${l})`);
+        g.strokeStyle = f; g.lineWidth = css / 170; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+      }
+      if (labels && names > .02) { g.font = '500 13px Geist, system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        for (const [s, deg, l] of [['Medium', -90, 1], ['High', 30, .55], ['Low', 150, .55]]) { const a = deg * TAU / 360; g.fillStyle = `rgba(237,237,240,${l * names})`; g.fillText(s, c + Math.cos(a) * (R + 22), c + Math.sin(a) * (R + 18)); } }
+    };
+  }
+  /* Small still versions for phones, short windows and reduced motion. */
+  const card = document.querySelector('#stage .req');
+  [...beats.children].forEach((li, i) => {
+    const box = document.createElement('div'), cv = document.createElement('canvas'), copy = card.cloneNode(true);
+    copy.querySelectorAll('[id]').forEach(n => n.removeAttribute('id')); copy.removeAttribute('role'); copy.removeAttribute('aria-label');
+    box.className = 'mini at'; box.dataset.step = i; box.inert = true; box.setAttribute('aria-hidden', 'true'); box.append(cv, copy); li.prepend(box); ring(cv, 440, 1.5)(i, .7, .5, 1);
+  });
+  let draw, step = -1, k = 0, last = 0;
+  const size = () => { const w = stage.clientWidth; if (w) draw = ring($('gauge'), w, Math.min(devicePixelRatio || 1, 1.5), true); };
+  const place = () => {
+    const r = how.getBoundingClientRect(), p = Math.max(0, Math.min(.9999, -r.top / Math.max(1, r.height - innerHeight))) * 4, s = p | 0;
+    k = p - s; beats.style.setProperty('--p', p / 4);
+    if (s !== step) { step = s; how.dataset.step = stage.dataset.step = s; stage.classList.remove('no'); $('nope').textContent = ''; }
+  };
+  new ResizeObserver(size).observe(stage); addEventListener('scroll', place, { passive: true }); addEventListener('resize', place); size(); place();
+  animate(stage, t => { const dt = Math.min((t - last) / 1000, .05); last = t; draw?.(step, k, t / 1000, 1 - Math.exp(-dt * 7), stage.classList.contains('no')); });
+  $('hy').onclick = () => { const r = how.getBoundingClientRect(); scrollTo({ top: scrollY + r.top + (r.height - innerHeight) * .86, behavior: 'smooth' }); };
+  $('hn').onclick = () => { stage.classList.add('no'); $('nope').textContent = 'Plan cancelled.'; };
+}
+
+/* Vortex One, 320x240 drawn at 2x. Screens, wording and timings follow firmware/src/vortex_ui.c;
+   the ring follows vortex_ring.c and the start-up follows vortex_boot_fx.c, in white:
+   on this page amber is kept for a live mic or a plan that waits for you. */
+{
+  const g = $('lcd').getContext('2d'), key = [$('k0'), $('k1'), $('k2')];
+  const HI = '#f0f0f0', BODY = '#b8b8b8', DIM = '#888', LINE = '#303030', AM = '#e89838', RED = '#e04848';
+  const SANS = 'Geist, system-ui, sans-serif', MONO = '"Geist Mono", ui-monospace, monospace', BOOT = 4280, TTL = 60;
+  const ORDER = 'Send the December report to Ravi on WhatsApp';
+  const modes = {
+    boot: {}, ready: { title: 'Ready', body: 'Hold TALK to speak.', keys: ['Talk', '', '+ New Chat'] },
+    listen: { title: 'Listening', body: 'Speak clearly. Release TALK to send.', tone: AM, keys: ['Live', '', '× Abort'] },
+    hear: { title: 'Transcribing', body: 'Converting your voice…', keys: ['', '', '× Stop'] },
+    think: { title: 'Thinking', body: 'Agent Vortex is reasoning…', keys: ['', '', '× Stop'] },
+    ask: { tone: AM, keys: ['Ask', 'Approve', '× Deny'] },
+    run: { title: 'Running Action', body: 'Executing approved tool…', keys: ['', '', '× Stop'] },
+    done: { reply: 'Done. I sent the December report to Ravi on WhatsApp.', keys: ['Talk', '', '+ New Chat'] },
+    no: { reply: 'Plan cancelled.', keys: ['Talk', '', '+ New Chat'] },
+    short: { title: 'Too Short', body: 'Hold TALK a little longer while speaking.', tone: RED, keys: ['Talk', '', '+ New Chat'] },
+    stop: { title: 'Stopped', body: 'Request aborted.', tone: RED, keys: ['Talk', '', '+ New Chat'] },
+    late: { title: 'Approval Expired', body: 'Timed out after 60 s. Ask again to retry.', tone: RED, keys: ['Talk', '', '+ New Chat'] }
+  };
+  let mode = 'ready', since = 0, tick, asked = false, booted = false, held = false;
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), ramp = (t, a, d) => clamp((t - a) / d), mix = (a, b, k) => a + (b - a) * k;
+  const smooth = k => k * k * (3 - 2 * k), out = k => 1 - (1 - k) ** 3, back = k => 1 + (k - 1) ** 2 * (2.4 * (k - 1) + 1.4);
+  const text = (s, x, y, size, color, { align = 'left', w = 400, font = SANS } = {}) => { g.font = `${w} ${size}px ${font}`; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle'; g.fillText(s, x, y); };
+  const wrap = (s, width, size) => { g.font = `400 ${size}px ${SANS}`; const rows = ['']; for (const w of s.split(' ')) { const next = (rows.at(-1) + ' ' + w).trim(); g.measureText(next).width > width ? rows.push(w) : rows[rows.length - 1] = next; } return rows; };
+  const rect = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+  const dot = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
+  const comet = (i, head, len) => { const d = ((head - i) % 60 + 60) % 60; return d > 59 ? d - 59 : d < len ? 1 - d / len : 0; };
+
+  function ring(T, t) {
+    const R = 62, live = mode === 'listen', hot = live ? [232, 152, 56] : modes[mode].tone === RED ? [224, 72, 72] : [240, 240, 240];
+    g.lineCap = 'round'; g.lineWidth = 1.9;
+    for (let i = 0; i < 60; i++) {
+      let lum = 0, len = .59;
+      if (mode === 'ready') lum = i % 15 ? 0 : .59 + .31 * Math.sin(T * 1.96);
+      else if (mode === 'think') lum = comet(i, T * 30, 24);
+      else if (mode === 'run') lum = Math.max(comet(i, T * 42, 14), comet(i, T * 42 + 30, 14));
+      else if (mode === 'hear') { const v = .5 + .5 * Math.sin(i * TAU / 12 - T * 7); lum = v; len = .43 + v * .24; }
+      else if (live) { const w = Math.abs(Math.sin(i * .9 + T * 9) * Math.cos(i * .37 - T * 5)); len = .28 + .6 * (.45 + .55 * w) * (.55 + .45 * Math.sin(T * 3.1)); lum = i < t * 6 ? 1 : 0; }
+      else { if (i > 4 && i < 14) continue; lum = (i > 1 && i < 5) || (i > 13 && i < 17) ? 1 : 0; }
+      const a = i / 60 * TAU - TAU / 4, x0 = Math.cos(a - .279) * R * .58, y0 = Math.sin(a - .279) * R * .58;
+      g.strokeStyle = `rgb(${hot.map(c => mix(64, c, lum) | 0)})`; g.beginPath(); g.moveTo(67.5 + x0, 128.5 + y0);
+      g.lineTo(67.5 + mix(x0, Math.cos(a) * R * .96, len), 128.5 + mix(y0, Math.sin(a) * R * .96, len)); g.stroke();
+    }
+    live ? text(t.toFixed(1) + 's', 67.5, 129, 18, HI, { align: 'center', w: 500 }) : dot(67.5, 128.5, 5, `rgb(${hot})`);
+  }
+
+  /* Start-up: streaks fall into a tilted vortex, collapse, burst into the ring, and the name is written. */
+  const rnd = (a, b) => a + (b - a) * Math.random();
+  const streaks = Array.from({ length: 130 }, (_, i) => { const dur = rnd(780, 980); return { r: rnd(75, 172), a: (i % 3) * TAU / 3 + rnd(-.55, .55), dur, delay: mix(-520, 1590 - dur, i / 130), lum: rnd(.45, 1) }; });
+  const sparks = Array.from({ length: 46 }, () => ({ a: rnd(0, TAU), v: rnd(60, 190), up: rnd(-.5, .5), life: rnd(420, 950) }));
+  function boot(t) {
+    const exit = smooth(ramp(t, 3900, 340)), rise = smooth(ramp(t, 2150, 520)), face = smooth(ramp(t, 1710, 620)), sway = smooth(ramp(t, 2400, 500)) * (1 - exit), w = (t - 2150) * .0034;
+    const size = mix(mix(150, 100, rise), 124, exit), cx = mix(160, 67.5, exit), cy = mix(mix(116, 55, rise), 128.5, exit);
+    const tilt = mix(.42, TAU / 4, face) + .42 * sway * Math.sin(w), yaw = .62 * sway * Math.cos(w * .83), roll = mix(.2, 0, face);
+    const at = (r, a, h = 0) => {
+      const x = Math.cos(a) * r, v = -Math.sin(a) * r, y = v * Math.sin(tilt) + h * Math.cos(tilt), z = v * Math.cos(tilt) - h * Math.sin(tilt);
+      const x2 = x * Math.cos(yaw) + z * Math.sin(yaw), z2 = z * Math.cos(yaw) - x * Math.sin(yaw), s = 300 / Math.max(300 + z2, 60);
+      return [cx + s * (x2 * Math.cos(roll) - y * Math.sin(roll)), cy - s * (x2 * Math.sin(roll) + y * Math.cos(roll)), z2];
+    };
+    const line = (p, q, wd, lum) => { if (lum < .03) return; g.lineWidth = wd; g.strokeStyle = `rgba(240,240,244,${Math.min(1, lum)})`; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); };
+    const glow = (r, lum) => { if (r < 1 || lum <= 0) return; const f = g.createRadialGradient(cx, cy, 0, cx, cy, r); f.addColorStop(0, `rgba(244,245,250,${lum})`); f.addColorStop(.35, `rgba(200,203,212,${lum * .35})`); f.addColorStop(1, 'rgba(160,165,175,0)'); g.fillStyle = f; g.fillRect(cx - r, cy - r, r * 2, r * 2); };
+    g.save(); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+    if (t < 1650) {
+      const pos = (p, t) => { const f = (1 - clamp((t - p.delay) / p.dur)) ** .62 + .012; return at(p.r * f, p.a - 1.9 * Math.log(f) + t * .0011); };
+      for (const p of streaks) {
+        const u = (t - p.delay) / p.dur; if (u <= 0 || u >= 1) continue;
+        const lum = p.lum * ramp(t, 0, 260) * Math.min(u * 5, 1) * (.45 + .75 * u); let a = pos(p, t);
+        for (let s = 1; s < 5; s++) { const b = pos(p, t - s * 20); line(a, b, a[2] < 0 ? 1.5 : 1, lum * (1 - a[2] / 420) * (1 - (s - 1) / 4)); a = b; }
+      }
+      const grow = smooth(ramp(t, 0, 1250)), crush = smooth(ramp(t, 1250, 330)); glow(mix(16 + 44 * grow, 8, crush), .3 + .6 * grow);
+    } else {
+      const d = t - 1650, flash = 1 - ramp(d, 0, 320);
+      glow(40 + 90 * out(ramp(d, 0, 140)), flash);
+      for (const [t0, dur, reach, wd] of [[0, 440, 165, 2.4], [90, 430, 118, 1.2]]) { const k = (d - t0) / dur; if (k <= 0 || k >= 1) continue; let a = at(10 + reach * out(k), 0); for (let i = 1; i <= 56; i++) { const b = at(10 + reach * out(k), i * TAU / 56); line(a, b, wd, (1 - k) ** 1.4); a = b; } }
+      for (const p of sparks) { const k = d / p.life; if (k >= 1) continue; const far = q => p.v * (1 - Math.exp(-Math.max(q, 0) * .0036)), a = p.a + d * .0006; line(at(far(d), a, p.up * far(d)), at(far(d - 45), a, p.up * far(d - 45)), 1.4, 1 - k * k); }
+      g.globalCompositeOperation = 'source-over';
+      const o = back(ramp(d, 0, 520)), inn = back(ramp(d, 70, 520)), spin = -3.4 * (1 - out(ramp(d, 0, 1150))), heat = 1 - ramp(d, 180, 620), R = size / 2;
+      for (let i = 0; i < 60; i++) {
+        const a = i / 60 * TAU - TAU / 4 + spin, p = at(R * .58 * inn, a - .279), q = at(R * .96 * o, a), k = mix(.59, 1, heat), l = mix(mix(64, 240, comet(i, t * 60 / 1300, 24) * (1 - exit)), 240, heat) * clamp(1 - p[2] / 160, 0, 1.1) | 0;
+        g.lineWidth = size / 124 * 1.9; g.strokeStyle = `rgb(${l},${l},${l})`; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(mix(p[0], q[0], k), mix(p[1], q[1], k)); g.stroke();
+      }
+      dot(cx, cy, Math.max(3, size / 24), HI);
+      const beam = mix(38, 284, (t - 2350) / 620), fade = 1 - ramp(exit, 0, .6);
+      if (t > 2350 && fade > 0) {
+        g.save(); g.globalAlpha = fade; g.beginPath(); g.rect(0, 100, beam, 60); g.clip(); if ('letterSpacing' in g) g.letterSpacing = '3px'; text('AGENT VORTEX', 161, 124, 25, HI, { align: 'center', w: 600 }); g.restore();
+        g.globalAlpha = fade * ramp(t, 2650, 400); if ('letterSpacing' in g) g.letterSpacing = '1.5px'; text('INTELLIGENCE IN MOTION', 160, 156, 10.5, DIM, { align: 'center', font: MONO }); if ('letterSpacing' in g) g.letterSpacing = '0px'; g.globalAlpha = 1;
+        const hot = Math.min(ramp(t, 2350, 60), 1 - ramp(t, 2930, 120)); if (hot > 0) { const f = g.createLinearGradient(0, 98, 0, 142); f.addColorStop(0, 'rgba(255,255,255,0)'); f.addColorStop(1, `rgba(255,255,255,${hot})`); rect(Math.min(beam, 284), 98, 2, 44, f); }
+      }
+    }
+    g.restore();
+  }
+
+  const paint = now => {
+    const t = (now - since) / 1000, T = still.matches ? 1 : now / 1000, m = modes[mode];
+    g.setTransform(2, 0, 0, 2, 0, 0); rect(0, 0, 320, 240, '#000');
+    if (mode === 'boot') { if (t * 1000 < BOOT) return boot(t * 1000); return go('ready'); }
+    const tone = m.tone || HI;
+    dot(11, 11, 3, tone); text('Vortex One', 20, 12, 13, HI, { w: 500 }); text('ON', 312, 12, 12, HI, { align: 'right', font: MONO }); rect(0, 22, 320, 1, LINE);
+    if (mode !== 'listen') { rect(8, 29, 2, 12, tone); text(asked ? ORDER : 'Hold TALK on the left to ask anything', 18, 36, 13, asked ? BODY : DIM); }
+    if (mode === 'ask') {
+      text('Approve Action', 8, 60, 15, AM, { w: 500 }); rect(256, 51, 56, 17, AM); text('MEDIUM', 284, 60, 12, '#000', { align: 'center', font: MONO, w: 500 });
+      text('Tool: whatsapp_send_file', 8, 86, 15, BODY); text('1. Find the December report', 8, 110, 15, HI); text('2. Send it to Ravi on WhatsApp', 8, 132, 15, HI);
+      const left = Math.max(0, Math.ceil(TTL - t)); text(left + ' s left to answer', 8, 174, 13, DIM);
+      for (let i = 0; i < 60; i++) rect(11 + i * 5, i % 15 ? 198 : 195, 2, i % 15 ? 6 : 9, i < left ? AM : LINE);
+      if (t > TTL) return go('late');
+    } else if (m.reply) {
+      text('Vortex', 8, 60, 15, HI, { w: 500 });
+      wrap(still.matches ? m.reply : m.reply.slice(0, t * 34 | 0), 296, 15).forEach((s, i) => text(s, 8, 86 + i * 20, 15, BODY));
+    } else {
+      ring(T, t); const rows = wrap(m.body, 172, 15), top = 129 - (24 + rows.length * 20) / 2;
+      text(m.title, 140, top + 12, m.title.length > 14 ? 20 : 22, tone, { w: 500 }); rows.forEach((s, i) => text(s, 140, top + 40 + i * 20, 15, BODY));
+    }
+    rect(0, 211, 320, 1, LINE);
+    m.keys.forEach((s, i) => {
+      if (i) rect(i * 107 - 1, 212, 1, 28, LINE);
+      const fill = mode === 'ask' && i === 1 || mode === 'listen' && !i; if (fill) rect(i * 107, 212, 106, 28, AM);
+      text(s, i * 107 + 53, 227, 13, fill ? '#000' : i === 1 || mode === 'ask' && !i || s[0] === '+' ? BODY : HI, { align: 'center', w: 500 });
+    });
+  };
+  const go = (m, next, ms) => {
+    clearTimeout(tick); mode = m; since = performance.now(); const d = modes[m];
+    key[0].classList.toggle('lit', m === 'listen'); key[1].classList.toggle('lit', m === 'ask');
+    if (m !== 'boot') $('lcdsay').textContent = m === 'ask' ? 'Approve action? Send the December report to Ravi on WhatsApp. Medium risk. 60 seconds to answer.' : d.reply || `${d.title}. ${d.body}`;
+    paint(since); if (next) tick = setTimeout(next, ms);
+  };
+  const press = () => { if (held) return; if (['hear', 'think', 'run', 'ask'].includes(mode) && mode !== 'ask') return; held = true; booted = true; asked = false; key[0].classList.add('down'); go('listen', release, 1e4); };
+  const release = () => {
+    if (!held) return; held = false; key[0].classList.remove('down'); if (mode !== 'listen') return;
+    if (performance.now() - since < 300) return go('short');
+    go('hear', () => { asked = true; go('think', () => go('ask'), 1700); }, 1100);
+  };
+  key[0].onpointerdown = e => { if (e.button) return; key[0].setPointerCapture(e.pointerId); press(); };
+  key[0].onpointerup = key[0].onpointercancel = key[0].onlostpointercapture = key[0].onblur = release;
+  key[0].oncontextmenu = e => e.preventDefault();
+  key[0].onkeydown = e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (!e.repeat) press(); } };
+  key[0].onkeyup = e => { if (e.key === ' ' || e.key === 'Enter') release(); };
+  key[0].onclick = e => { if (!e.detail && !held) { press(); setTimeout(release, 1500); } };   /* screen readers send a bare click */
+  key[1].onclick = () => { if (mode === 'ask') go('run', () => go('done'), 2200); };
+  key[2].onclick = () => {
+    if (mode === 'ask') go('no'); else if (['hear', 'think', 'run'].includes(mode)) go('stop'); else if (mode === 'listen') { held = false; key[0].classList.remove('down'); go('stop'); } else { asked = false; booted = true; go('ready'); }
+  };
+  animate($('lcd'), paint);
+  if (still.matches) setInterval(() => { if (mode === 'ask' || mode === 'listen') paint(performance.now()); }, 500);
+  else new IntersectionObserver((es, me) => { if (es.at(-1).isIntersecting) { me.disconnect(); if (!booted) { booted = true; go('boot'); } } }, { threshold: .55 }).observe($('lcd'));
+  go('ready'); document.fonts?.ready.then(() => { if (mode === 'ready') paint(performance.now()); });
+
+  /* The device leans a little towards the pointer. */
+  $('bench').onpointermove = e => { if (e.pointerType !== 'mouse' || still.matches || held) return; const b = $('bench').getBoundingClientRect(); $('dev').style.setProperty('--ry', ((e.clientX - b.left) / b.width - .5) * 9 + 'deg'); $('dev').style.setProperty('--rx', (.5 - (e.clientY - b.top) / b.height) * 7 + 'deg'); };
+  $('bench').onpointerleave = () => { $('dev').style.setProperty('--ry', '0deg'); $('dev').style.setProperty('--rx', '0deg'); };
+}
+
+/* Header: light over the light section, and quiet while the page's own button is in view. */
+const bar = $('bar'), paper = $('setup');
+const solid = () => { const r = paper.getBoundingClientRect(); bar.classList.toggle('on', scrollY > 16); bar.classList.toggle('lite', r.top < 34 && r.bottom > 34); };
+addEventListener('scroll', solid, { passive: true }); solid();
+const ctas = new Set(), cta = new IntersectionObserver(es => { for (const e of es) ctas[e.isIntersecting ? 'add' : 'delete'](e.target); bar.classList.toggle('quiet', ctas.size > 0); }, { rootMargin: '-68px 0px 0px' });
+document.querySelectorAll('[data-cta]').forEach(n => cta.observe(n));
+document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
+  const src = $(b.dataset.copy);
+  try { await navigator.clipboard.writeText(src.textContent); b.textContent = 'Copied'; }
+  catch { getSelection().selectAllChildren(src); b.textContent = 'Press Ctrl+C'; }
+  $('said').textContent = b.textContent; setTimeout(() => { b.textContent = 'Copy'; $('said').textContent = ''; }, 2000);
+});
+}
+</script>
+</body>
+</html>
